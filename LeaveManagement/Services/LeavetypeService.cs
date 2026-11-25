@@ -92,6 +92,10 @@ namespace LeaveManagement.Services
             {
                 return null;
             }
+            if (!objLeavetype.IsActive)
+            {
+                throw new ArgumentException("Inactive leave types cannot be updated. Activate the leave type first.");
+            }
             if(objLeavetype.IsActive== true & leavetype.IsActive==false)
             {
                 return "You can't deactivate leavetype with this method.";

@@ -105,9 +105,9 @@ public partial class UsersPage : ContentPage
             FontSize = 12,
             Padding = new Thickness(8, 2),
             HeightRequest = 34,
-            BackgroundColor = selected ? Color.FromArgb("#512BD4") : Colors.Transparent,
-            TextColor = selected ? Colors.White : Colors.Black,
-            BorderColor = Color.FromArgb("#512BD4")
+            BackgroundColor = Colors.Transparent,
+            TextColor = Color.FromArgb("#7254D8"),
+            BorderColor = Color.FromArgb("#7254D8")
         };
         button.Clicked += async (_, _) =>
         {
@@ -240,7 +240,9 @@ public partial class UsersPage : ContentPage
         UsersContent.Add(new Label { Text = "Select employee for update", FontAttributes = FontAttributes.Bold });
         _selectedUserId = null;
 
-        foreach (var user in users)
+        foreach (var user in users.Where(user =>
+                     !user.Role.Equals("Admin", StringComparison.OrdinalIgnoreCase) &&
+                     user.EmployeeId != _session.EmployeeId))
         {
             var row = new HorizontalStackLayout
             {
@@ -250,12 +252,9 @@ public partial class UsersPage : ContentPage
                     new Label { Text = $"{user.EmployeeId} - {user.Name} ({user.Role})", VerticalOptions = LayoutOptions.Center }
                 }
             };
-            if (user.EmployeeId != _session.EmployeeId)
-            {
-                var edit = new Button { Text = "Update", FontSize = 12, HeightRequest = 34 };
-                edit.Clicked += (_, _) => PopulateUserForm(user);
-                row.Children.Add(edit);
-            }
+            var edit = new Button { Text = "Update", FontSize = 12, HeightRequest = 34 };
+            edit.Clicked += (_, _) => PopulateUserForm(user);
+            row.Children.Add(edit);
             UsersContent.Add(row);
         }
 
@@ -320,6 +319,13 @@ public partial class UsersPage : ContentPage
         if (!existing.Success || existing.Value is null)
         {
             StatusLabel.Text = existing.Message;
+            return;
+        }
+
+        if (existing.Value.Role.Equals("Admin", StringComparison.OrdinalIgnoreCase) ||
+            userId == _session.EmployeeId)
+        {
+            StatusLabel.Text = "Admin details cannot be edited.";
             return;
         }
 

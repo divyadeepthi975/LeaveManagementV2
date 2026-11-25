@@ -196,24 +196,39 @@ public partial class LeaveTypesPage : ContentPage
 
         foreach (var item in leaveTypes)
         {
-            var edit = new Button
-            {
-                Text = "Update",
-                FontSize = 12,
-                Padding = new Thickness(8, 2),
-                HeightRequest = 34,
-                AutomationId = $"SelectLeaveTypeUpdate{item.Leavetypeid}"
-            };
-            edit.Clicked += (_, _) => PopulateLeaveTypeForm(item);
-            LeaveTypesContent.Add(new HorizontalStackLayout
+            var row = new HorizontalStackLayout
             {
                 Spacing = 6,
                 Children =
                 {
-                    new Label { Text = $"{item.Leavetypeid} - {item.Leavetypename}", VerticalOptions = LayoutOptions.Center },
-                    edit
+                    new Label { Text = $"{item.Leavetypeid} - {item.Leavetypename}", VerticalOptions = LayoutOptions.Center }
                 }
-            });
+            };
+
+            if (item.IsActive)
+            {
+                var edit = new Button
+                {
+                    Text = "Update",
+                    FontSize = 12,
+                    Padding = new Thickness(8, 2),
+                    HeightRequest = 34,
+                    AutomationId = $"SelectLeaveTypeUpdate{item.Leavetypeid}"
+                };
+                edit.Clicked += (_, _) => PopulateLeaveTypeForm(item);
+                row.Children.Add(edit);
+            }
+            else
+            {
+                row.Children.Add(new Label
+                {
+                    Text = "Inactive — read-only",
+                    TextColor = Colors.Gray,
+                    VerticalOptions = LayoutOptions.Center
+                });
+            }
+
+            LeaveTypesContent.Add(row);
         }
 
         LeaveTypesContent.Add(new BoxView { HeightRequest = 1, Color = Colors.LightGray });

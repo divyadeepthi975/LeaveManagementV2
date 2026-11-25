@@ -98,9 +98,9 @@ public partial class EmployeesPage : ContentPage
             FontSize = 12,
             Padding = new Thickness(8, 2),
             HeightRequest = 34,
-            BackgroundColor = selected ? Color.FromArgb("#512BD4") : Colors.Transparent,
-            TextColor = selected ? Colors.White : Colors.Black,
-            BorderColor = Color.FromArgb("#512BD4")
+            BackgroundColor =  Colors.Transparent,
+            TextColor = Color.FromArgb("#7254D8") ,
+            BorderColor = Color.FromArgb("#7254D8")
         };
         button.Clicked += async (_, _) =>
         {
