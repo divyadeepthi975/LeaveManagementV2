@@ -1,24 +1,38 @@
 using LeaveManagement.Mobile.Models;
 using LeaveManagement.Mobile.Services;
+using static LeaveManagement.Mobile.Views.Controls.TableUi;
 
 namespace LeaveManagement.Mobile.Views;
 
-public partial class LeaveTypesPage : ContentPage
+/// <summary>
+/// Leave types as a table (same look as the Users page).
+/// Admin: search, status filter, "+" to add, pencil to edit, Activate/Deactivate per row.
+/// Managers and employees: the same table, read-only.
+/// </summary>
+public partial class LeaveTypesPage : ContentPage, IRefreshable
 {
     private readonly SessionService _session;
     private readonly ApiService _api;
-    private string _activeSubTab = "Create";
-    private int? _selectedLeaveTypeId;
-    private Entry? _leaveTypeNameEntry;
-    private Entry? _leaveTypeMaxDaysEntry;
+    private string _search = string.Empty;
+    private string _statusFilter = AllOption;
     private bool _hasLoaded;
+
+    private bool IsAdmin => _session.Role.Equals("Admin", StringComparison.OrdinalIgnoreCase);
 
     public LeaveTypesPage()
     {
         InitializeComponent();
         _session = App.Services.GetRequiredService<SessionService>();
         _api = App.Services.GetRequiredService<ApiService>();
-        SignedInLabel.Text = $"Signed in as {_session.Username} ({_session.Role})";
+
+        // Only show the status line when it has something to say.
+        StatusLabel.PropertyChanged += (_, e) =>
+        {
+            if (e.PropertyName == nameof(Label.Text))
+            {
+                StatusLabel.IsVisible = !string.IsNullOrWhiteSpace(StatusLabel.Text);
+            }
+        };
     }
 
     protected override async void OnAppearing()
@@ -31,16 +45,8 @@ public partial class LeaveTypesPage : ContentPage
         }
     }
 
-    private async void OnRefreshClicked(object? sender, EventArgs e)
-    {
-        await LoadAsync();
-    }
-
-    private void OnSignOutClicked(object? sender, EventArgs e)
-    {
-        _session.Clear();
-        App.GoToLogin();
-    }
+    /// <summary>Called by the refresh button in the top nav bar.</summary>
+    public Task RefreshAsync() => LoadAsync();
 
     private async Task LoadAsync()
     {
@@ -54,295 +60,210 @@ public partial class LeaveTypesPage : ContentPage
             return;
         }
 
-        if (!_session.Role.Equals("Admin", StringComparison.OrdinalIgnoreCase))
-        {
-            StatusLabel.Text =
-                $"There are {result.Value.Count} leave types. Active leave types can be selected when applying.";
-            RenderReadOnlyList(result.Value);
-            return;
-        }
-
-        StatusLabel.Text = "Manage leave types";
-        RenderSubNavigation();
-
-        switch (_activeSubTab)
-        {
-            case "All":
-                RenderList(result.Value);
-                break;
-            case "Update":
-                RenderUpdateSection(result.Value);
-                break;
-            case "Status":
-                RenderStatusSection(result.Value);
-                break;
-            default:
-                RenderCreateSection();
-                break;
-        }
+        StatusLabel.Text = IsAdmin ? string.Empty : "Active leave types can be selected when applying for leave.";
+        RenderTable(result.Value);
     }
 
-    private void RenderSubNavigation()
-    {
-        LeaveTypesContent.Add(new ScrollView
-        {
-            Orientation = ScrollOrientation.Horizontal,
-            Content = new HorizontalStackLayout
-            {
-                Spacing = 10,
-                Children =
-                {
-                    CreateSubTabButton("Create"),
-                    CreateSubTabButton("All"),
-                    CreateSubTabButton("Update"),
-                    CreateSubTabButton("Status")
-                }
-            }
-        });
-        LeaveTypesContent.Add(new BoxView { HeightRequest = 1, Color = Colors.LightGray });
-    }
+    // ---------------- Table ----------------
 
-    private Button CreateSubTabButton(string title)
+    private (string Header, double Width)[] Columns => IsAdmin
+        ? new[] { ("ID", 60d), ("Leave type", 260d), ("Maximum days", 140d), ("Status", 120d), ("Edit", 70d), ("Action", 130d) }
+        : new[] { ("ID", 60d), ("Leave type", 260d), ("Maximum days", 140d), ("Status", 120d) };
+
+    private void RenderTable(List<LeaveTypeDto> leaveTypes)
     {
-        var isActive = _activeSubTab == title;
-        var button = new Button
+        var columns = Columns;
+        var widths = columns.Select(c => c.Width).ToArray();
+        var tableWidth = widths.Sum() + 2; // + border
+
+        // ---- Toolbar: search (left), funnel + status filter (right) ----
+        var search = new Entry
         {
-            Text = title,
-            FontSize = 12,
-            Padding = new Thickness(8, 2),
-            HeightRequest = 34,
+            Placeholder = "Search leave types…",
+            Text = _search,
+            FontSize = 14,
             BackgroundColor = Colors.Transparent,
-            TextColor = Color.FromArgb("#7254D8"),
-            BorderColor = Color.FromArgb("#7254D8")
+            VerticalOptions = LayoutOptions.Center
         };
-        button.Clicked += async (_, _) =>
+        var searchBox = ToolbarBox(Icon("", "🔍"), search);
+        searchBox.WidthRequest = 300;
+
+        var statusFilter = CreateFilter(new[] { "All statuses", "Active", "Inactive" }, _statusFilter);
+        var clear = new Button
         {
-            _activeSubTab = title;
-            await LoadAsync();
+            Text = "Clear",
+            FontSize = 13,
+            HeightRequest = ToolbarHeight,
+            Padding = new Thickness(12, 0),
+            BackgroundColor = Colors.Transparent,
+            TextColor = Color.FromArgb("#B9AEE8"),
+            BorderWidth = 0,
+            VerticalOptions = LayoutOptions.Center
         };
-        return button;
-    }
+        ToolTipProperties.SetText(clear, "Clear search and filters");
 
-    private void RenderReadOnlyList(List<LeaveTypeDto> leaveTypes)
-    {
-        LeaveTypesContent.Add(new BoxView { HeightRequest = 1, Color = Colors.LightGray });
-        foreach (var item in leaveTypes)
+        var filterIcon = Icon("", "⏷");
+        ToolTipProperties.SetText(filterIcon, "Filters");
+
+        var toolbar = new Grid
         {
-            LeaveTypesContent.Add(new Label
-            {
-                Text = $"{item.Leavetypeid} - {item.Leavetypename} | Max: {item.Maximumdays} | Active: {item.IsActive}"
-            });
-        }
-    }
-
-    private void RenderCreateSection()
-    {
-        LeaveTypesContent.Add(new Label { Text = "Create leave type", FontAttributes = FontAttributes.Bold });
-
-        _leaveTypeNameEntry = new Entry { Placeholder = "Leave type name", AutomationId = "LeaveTypeNameEntry" };
-        _leaveTypeMaxDaysEntry = new Entry
-        {
-            Placeholder = "Maximum days",
-            Keyboard = Keyboard.Numeric,
-            AutomationId = "LeaveTypeMaxDaysEntry"
+            WidthRequest = tableWidth,
+            ColumnSpacing = 16,
+            Margin = new Thickness(0, 4, 0, 4),
+            HorizontalOptions = LayoutOptions.Start,
+            ColumnDefinitions = { new ColumnDefinition(GridLength.Auto), new ColumnDefinition(GridLength.Star) }
         };
-
-        var create = new Button { Text = "Create", AutomationId = "CreateLeaveTypeButton" };
-        create.Clicked += async (_, _) => await CreateLeaveTypeAsync();
-
-        LeaveTypesContent.Add(_leaveTypeNameEntry);
-        LeaveTypesContent.Add(_leaveTypeMaxDaysEntry);
-        LeaveTypesContent.Add(create);
-    }
-
-    private async Task CreateLeaveTypeAsync()
-    {
-        if (string.IsNullOrWhiteSpace(_leaveTypeNameEntry?.Text) ||
-            !int.TryParse(_leaveTypeMaxDaysEntry?.Text, out var maximumDays) ||
-            maximumDays <= 0)
+        toolbar.Add(searchBox, 0);
+        toolbar.Add(new HorizontalStackLayout
         {
-            StatusLabel.Text = "Enter a valid leave type name and maximum days.";
-            return;
-        }
+            Spacing = 10,
+            HorizontalOptions = LayoutOptions.End,
+            VerticalOptions = LayoutOptions.Center,
+            Children = { filterIcon, statusFilter, clear }
+        }, 1);
+        LeaveTypesContent.Add(new ScrollView { Orientation = ScrollOrientation.Horizontal, Content = toolbar });
 
-        var response = await _api.CreateLeaveTypeAsync(new CreateLeaveTypeRequest
-        {
-            Leavetypename = _leaveTypeNameEntry.Text,
-            Maximumdays = maximumDays
-        });
+        // ---- Table ----
+        var table = new VerticalStackLayout { Spacing = 0 };
+        var count = new Label { FontSize = 13, TextColor = Colors.Gray, VerticalOptions = LayoutOptions.Center };
 
-        StatusLabel.Text = response.Success ? "Leave type created." : response.Message;
-        if (response.Success)
+        void Fill()
         {
-            await LoadAsync();
-        }
-    }
+            table.Clear();
 
-    private void RenderList(List<LeaveTypeDto> leaveTypes)
-    {
-        LeaveTypesContent.Add(new Label { Text = "All leave types", FontAttributes = FontAttributes.Bold });
-        foreach (var item in leaveTypes)
-        {
-            LeaveTypesContent.Add(new Label
+            var header = CreateRowGrid(widths);
+            header.BackgroundColor = Color.FromArgb("#2A2140");
+            for (var i = 0; i < columns.Length; i++)
             {
-                Text = $"{item.Leavetypeid} - {item.Leavetypename} | Max: {item.Maximumdays} | Active: {item.IsActive}"
-            });
-        }
-    }
-
-    private void RenderUpdateSection(List<LeaveTypeDto> leaveTypes)
-    {
-        LeaveTypesContent.Add(new Label { Text = "Select leave type for update", FontAttributes = FontAttributes.Bold });
-
-        foreach (var item in leaveTypes)
-        {
-            var row = new HorizontalStackLayout
-            {
-                Spacing = 6,
-                Children =
-                {
-                    new Label { Text = $"{item.Leavetypeid} - {item.Leavetypename}", VerticalOptions = LayoutOptions.Center }
-                }
-            };
-
-            if (item.IsActive)
-            {
-                var edit = new Button
-                {
-                    Text = "Update",
-                    FontSize = 12,
-                    Padding = new Thickness(8, 2),
-                    HeightRequest = 34,
-                    AutomationId = $"SelectLeaveTypeUpdate{item.Leavetypeid}"
-                };
-                edit.Clicked += (_, _) => PopulateLeaveTypeForm(item);
-                row.Children.Add(edit);
+                header.Add(Cell(columns[i].Header, header: true), i);
             }
-            else
+            table.Add(header);
+
+            var term = _search.Trim();
+            var visible = leaveTypes
+                .Where(t => term.Length == 0 || t.Leavetypename.Contains(term, StringComparison.OrdinalIgnoreCase))
+                .Where(t => _statusFilter == AllOption || t.IsActive == (_statusFilter == "Active"))
+                .OrderByDescending(t => t.IsActive)
+                .ThenBy(t => t.Leavetypename)
+                .ToList();
+
+            count.Text = visible.Count == leaveTypes.Count
+                ? $"{leaveTypes.Count} leave types"
+                : $"Showing {visible.Count} of {leaveTypes.Count} leave types";
+
+            for (var r = 0; r < visible.Count; r++)
             {
-                row.Children.Add(new Label
+                table.Add(CreateRow(visible[r], widths, striped: r % 2 == 1));
+            }
+
+            if (visible.Count == 0)
+            {
+                table.Add(new Label
                 {
-                    Text = "Inactive — read-only",
+                    Text = leaveTypes.Count == 0 ? "No leave types yet." : "No leave types match your search or filter.",
                     TextColor = Colors.Gray,
-                    VerticalOptions = LayoutOptions.Center
+                    Padding = new Thickness(10, 14)
                 });
             }
 
-            LeaveTypesContent.Add(row);
+            clear.IsVisible = _statusFilter != AllOption || _search.Length > 0;
         }
 
-        LeaveTypesContent.Add(new BoxView { HeightRequest = 1, Color = Colors.LightGray });
-        LeaveTypesContent.Add(new Label { Text = "Update selected leave type", FontAttributes = FontAttributes.Bold });
-
-        _selectedLeaveTypeId = null;
-        _leaveTypeNameEntry = new Entry { Placeholder = "Leave type name", AutomationId = "LeaveTypeNameEntry" };
-        _leaveTypeMaxDaysEntry = new Entry
+        search.TextChanged += (_, e) => { _search = e.NewTextValue ?? string.Empty; Fill(); };
+        statusFilter.SelectedIndexChanged += (_, _) => { _statusFilter = FilterValue(statusFilter); Fill(); };
+        clear.Clicked += (_, _) =>
         {
-            Placeholder = "Maximum days",
-            Keyboard = Keyboard.Numeric,
-            AutomationId = "LeaveTypeMaxDaysEntry"
+            _statusFilter = AllOption;
+            _search = string.Empty;
+            search.Text = string.Empty;
+            statusFilter.SelectedIndex = 0;
+            Fill();
         };
 
-        var update = new Button { Text = "Update", AutomationId = "UpdateLeaveTypeButton" };
-        update.Clicked += async (_, _) => await UpdateLeaveTypeAsync(leaveTypes);
+        Fill();
 
-        LeaveTypesContent.Add(_leaveTypeNameEntry);
-        LeaveTypesContent.Add(_leaveTypeMaxDaysEntry);
-        LeaveTypesContent.Add(update);
-    }
-
-    private async Task UpdateLeaveTypeAsync(List<LeaveTypeDto> leaveTypes)
-    {
-        if (_selectedLeaveTypeId is not int id ||
-            string.IsNullOrWhiteSpace(_leaveTypeNameEntry?.Text) ||
-            !int.TryParse(_leaveTypeMaxDaysEntry?.Text, out var maximumDays) ||
-            maximumDays <= 0)
+        // Above the table: count (left), "+" at the table's top-right corner (admin only).
+        var tableHeader = new Grid
         {
-            StatusLabel.Text = "Select a leave type and enter a valid name and maximum days.";
-            return;
+            WidthRequest = tableWidth,
+            HorizontalOptions = LayoutOptions.Start,
+            Margin = new Thickness(0, 0, 0, 8),
+            ColumnDefinitions = { new ColumnDefinition(GridLength.Star), new ColumnDefinition(GridLength.Auto) }
+        };
+        tableHeader.Add(count, 0);
+        if (IsAdmin)
+        {
+            var add = AddButton("Add leave type");
+            add.Clicked += async (_, _) => await LeaveTypeFormPage.OpenAsync(null, AfterSaveAsync);
+            tableHeader.Add(add, 1);
         }
 
-        var existing = leaveTypes.FirstOrDefault(x => x.Leavetypeid == id);
-        var response = await _api.UpdateLeaveTypeAsync(new UpdateLeaveTypeRequest
+        LeaveTypesContent.Add(new ScrollView
         {
-            Leavetypeid = id,
-            Leavetypename = _leaveTypeNameEntry.Text,
-            Maximumdays = maximumDays,
-            IsActive = existing?.IsActive ?? true
+            Orientation = ScrollOrientation.Horizontal,
+            Content = new VerticalStackLayout
+            {
+                HorizontalOptions = LayoutOptions.Start,
+                Children = { tableHeader, TableFrame(table, tableWidth) }
+            }
         });
-
-        StatusLabel.Text = response.Success ? "Leave type updated." : response.Message;
-        if (response.Success)
-        {
-            await LoadAsync();
-        }
     }
 
-    private void RenderStatusSection(List<LeaveTypeDto> leaveTypes)
+    private View CreateRow(LeaveTypeDto item, double[] widths, bool striped)
     {
-        LeaveTypesContent.Add(new Label { Text = "Activate/deactivate leave types", FontAttributes = FontAttributes.Bold });
+        var row = CreateRowGrid(widths);
+        row.BackgroundColor = striped ? Color.FromArgb("#252525") : Color.FromArgb("#1F1F1F");
 
-        foreach (var item in leaveTypes)
+        row.Add(Cell(item.Leavetypeid.ToString()), 0);
+        row.Add(Cell(item.Leavetypename), 1);
+        row.Add(Cell($"{item.Maximumdays} {(item.Maximumdays == 1 ? "day" : "days")}"), 2);
+        row.Add(item.IsActive ? Badge("Active", "#34C38F") : Badge("Inactive", "#8A8F98"), 3);
+
+        if (!IsAdmin)
         {
-            var activate = new Button
-            {
-                Text = "Activate",
-                FontSize = 12,
-                Padding = new Thickness(8, 2),
-                HeightRequest = 34,
-                TextColor = Color.FromArgb("#2E7D32"),
-                BorderColor = Color.FromArgb("#2E7D32"),
-                AutomationId = $"ActivateLeaveType{item.Leavetypeid}"
-            };
-            activate.Clicked += async (_, _) => await ChangeStatusAsync(item.Leavetypeid, true);
-
-            var deactivate = new Button
-            {
-                Text = "Deactivate",
-                FontSize = 12,
-                Padding = new Thickness(8, 2),
-                HeightRequest = 34,
-                TextColor = Color.FromArgb("#D9534F"),
-                BorderColor = Color.FromArgb("#D9534F"),
-                AutomationId = $"DeactivateLeaveType{item.Leavetypeid}"
-            };
-            deactivate.Clicked += async (_, _) => await ChangeStatusAsync(item.Leavetypeid, false);
-
-            LeaveTypesContent.Add(new HorizontalStackLayout
-            {
-                Spacing = 6,
-                Children =
-                {
-                    new Label
-                    {
-                        Text = $"{item.Leavetypeid} - {item.Leavetypename} | Active:{item.IsActive}",
-                        VerticalOptions = LayoutOptions.Center
-                    },
-                    activate,
-                    deactivate
-                }
-            });
+            return row;
         }
+
+        // Inactive leave types are read-only until activated again.
+        if (item.IsActive)
+        {
+            var edit = EditIcon.Create(() => LeaveTypeFormPage.OpenAsync(item, AfterSaveAsync), $"Edit {item.Leavetypename}");
+            edit.HorizontalOptions = LayoutOptions.Start;
+            edit.Margin = new Thickness(6, 0, 0, 0);
+            row.Add(edit, 4);
+        }
+        else
+        {
+            var locked = Cell("—");
+            ToolTipProperties.SetText(locked, "Activate this leave type to edit it");
+            row.Add(locked, 4);
+        }
+
+        var toggle = StatusToggleButton(item.IsActive, item.Leavetypename);
+        toggle.Clicked += async (_, _) => await ConfirmAndChangeStatusAsync(item);
+        row.Add(toggle, 5);
+
+        return row;
     }
 
-    private void PopulateLeaveTypeForm(LeaveTypeDto leaveType)
+    private async Task AfterSaveAsync(string message)
     {
-        if (_leaveTypeNameEntry is null || _leaveTypeMaxDaysEntry is null)
+        await LoadAsync();
+        StatusLabel.Text = message;
+    }
+
+    private async Task ConfirmAndChangeStatusAsync(LeaveTypeDto item)
+    {
+        if (item.IsActive &&
+            !await DisplayAlertAsync($"Deactivate {item.Leavetypename}?",
+                "Employees won't be able to choose it when applying for leave.", "Deactivate", "Cancel"))
         {
             return;
         }
 
-        _selectedLeaveTypeId = leaveType.Leavetypeid;
-        _leaveTypeNameEntry.Text = leaveType.Leavetypename;
-        _leaveTypeMaxDaysEntry.Text = leaveType.Maximumdays.ToString();
-        StatusLabel.Text = $"Loaded leave type {leaveType.Leavetypeid} for update.";
-    }
-
-    private async Task ChangeStatusAsync(int leaveTypeId, bool isActive)
-    {
-        var response = isActive
-            ? await _api.ActivateLeaveTypeAsync(leaveTypeId)
-            : await _api.DeactivateLeaveTypeAsync(leaveTypeId);
+        var response = item.IsActive
+            ? await _api.DeactivateLeaveTypeAsync(item.Leavetypeid)
+            : await _api.ActivateLeaveTypeAsync(item.Leavetypeid);
 
         if (!response.Success)
         {
@@ -350,9 +271,9 @@ public partial class LeaveTypesPage : ContentPage
             return;
         }
 
-        var message = isActive ? "Leave type activated." : "Leave type deactivated.";
-        StatusLabel.Text = message;
-        await DisplayAlert("Leave Type Status", message, "OK");
         await LoadAsync();
+        StatusLabel.Text = item.IsActive
+            ? $"{item.Leavetypename} deactivated."
+            : $"{item.Leavetypename} activated.";
     }
 }

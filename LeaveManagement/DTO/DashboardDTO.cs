@@ -13,5 +13,22 @@ namespace LeaveManagement.DTO
         public int RejectedRequests { get; set; }
 
         public int TotalLeavesTaken { get; set; }
+
+        // ----- Admin-only (zero for managers) -----
+
+        /// <summary>Users with the Manager role.</summary>
+        public int TotalManagers { get; set; }
+
+        /// <summary>Users with the Employee role.</summary>
+        public int TotalStaff { get; set; }
+
+        /// <summary>Active managers + employees (admin excluded).</summary>
+        public int ActiveUsers { get; set; }
+
+        /// <summary>Deactivated managers + employees (admin excluded).</summary>
+        public int InactiveUsers { get; set; }
+
+        /// <summary>People on approved leave today.</summary>
+        public int OnLeaveToday { get; set; }
     }
 }

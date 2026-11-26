@@ -45,7 +45,7 @@ public class PlaceholderPage : ContentPage
                 Spacing = 10,
                 Children =
                 {
-                    new Label { Text = title, FontSize = 24, FontAttributes = FontAttributes.Bold },
+                    new Label { Text = title, FontSize = 24, FontFamily = "OpenSansSemibold" },
                     new Label { Text = $"Signed in as {_session.Username} ({_session.Role})" },
                     new HorizontalStackLayout { Spacing = 8, Children = { refresh, signOut } },
                     _status,

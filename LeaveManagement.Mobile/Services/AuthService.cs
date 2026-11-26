@@ -70,6 +70,10 @@ public class ApiService
     public Task<ApiResult<DashboardSummaryDto>> GetDashboardSummaryAsync() =>
         SendAsync<DashboardSummaryDto>(HttpMethod.Get, "api/dashboard/leave-summary");
 
+    /// <summary>Rows behind a dashboard card, e.g. "managers", "pending", "on-leave-today".</summary>
+    public Task<ApiResult<List<DashboardDetailDto>>> GetDashboardDetailsAsync(string card) =>
+        SendAsync<List<DashboardDetailDto>>(HttpMethod.Get, $"api/dashboard/details/{Uri.EscapeDataString(card)}");
+
     public Task<ApiResult<List<EmployeeDto>>> GetEmployeesAsync() =>
         SendAsync<List<EmployeeDto>>(HttpMethod.Get, "api/employee");
 

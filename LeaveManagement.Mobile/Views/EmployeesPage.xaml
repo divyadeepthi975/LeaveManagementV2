@@ -5,12 +5,7 @@
              Title="Employees">
     <ScrollView>
         <VerticalStackLayout Padding="18" Spacing="10">
-            <Label Text="Employees" FontSize="24" FontAttributes="Bold" />
-            <Label x:Name="SignedInLabel" AutomationId="EmployeesSignedInLabel" />
-            <HorizontalStackLayout Spacing="8">
-                <Button Text="Refresh" Clicked="OnRefreshClicked" AutomationId="EmployeesRefreshButton" />
-                <Button Text="Sign out" Clicked="OnSignOutClicked" AutomationId="EmployeesSignOutButton" />
-            </HorizontalStackLayout>
+            <Label Text="Employees" FontSize="24" FontFamily="OpenSansSemibold" />
             <Label x:Name="StatusLabel" AutomationId="EmployeesStatusLabel" />
             <VerticalStackLayout x:Name="EmployeesContent" Spacing="8" AutomationId="EmployeesContent" />
         </VerticalStackLayout>

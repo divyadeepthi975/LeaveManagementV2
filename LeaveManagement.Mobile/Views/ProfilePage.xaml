@@ -1,18 +1,26 @@
 <?xml version="1.0" encoding="utf-8" ?>
 <ContentPage xmlns="http://schemas.microsoft.com/dotnet/2021/maui"
              xmlns:x="http://schemas.microsoft.com/winfx/2009/xaml"
+             xmlns:controls="clr-namespace:LeaveManagement.Mobile.Views.Controls"
              x:Class="LeaveManagement.Mobile.Views.ProfilePage"
-             Title="Profile">
+             Shell.TabBarIsVisible="False">
     <ScrollView>
-        <VerticalStackLayout Padding="18" Spacing="10">
-            <Label Text="Profile" FontSize="24" FontAttributes="Bold" />
-            <Label x:Name="SignedInLabel" />
-            <HorizontalStackLayout Spacing="8">
-                <Button Text="Refresh" Clicked="OnRefreshClicked" />
-                <Button Text="Sign out" Clicked="OnSignOutClicked" />
-            </HorizontalStackLayout>
-            <Label x:Name="StatusLabel" />
-            <VerticalStackLayout x:Name="ProfileContent" Spacing="8" />
+        <VerticalStackLayout x:Name="PageRoot" Padding="24,18" Spacing="16" HorizontalOptions="Start">
+            <!-- Page header: title (left), sign out (right) -->
+            <Grid ColumnDefinitions="*,Auto" ColumnSpacing="12">
+                <Label Grid.Column="0" Text="Profile" FontSize="24" FontFamily="OpenSansSemibold" VerticalOptions="Center" />
+                <Button Grid.Column="1"
+                        Text="Sign out"
+                        Clicked="OnSignOutClicked"
+                        ToolTipProperties.Text="Sign out"
+                        FontSize="14" HeightRequest="36" Padding="16,0"
+                        BackgroundColor="Transparent" TextColor="#E57373"
+                        BorderColor="#E57373" BorderWidth="1"
+                        VerticalOptions="Center" />
+            </Grid>
+            <Label x:Name="StatusLabel" FontSize="14" />
+            <!-- Header card + details card are built in code -->
+            <VerticalStackLayout x:Name="ProfileContent" Spacing="16" />
         </VerticalStackLayout>
     </ScrollView>
 </ContentPage>

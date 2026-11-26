@@ -3,12 +3,11 @@ using LeaveManagement.Mobile.Services;
 
 namespace LeaveManagement.Mobile.Views;
 
-public partial class EmployeesPage : ContentPage
+public partial class EmployeesPage : ContentPage, IRefreshable
 {
     private readonly SessionService _session;
     private readonly ApiService _api;
     private string _activeSubTab = "All";
-    private int? _selectedEmployeeId;
     private bool _hasLoaded;
 
     public EmployeesPage()
@@ -16,7 +15,6 @@ public partial class EmployeesPage : ContentPage
         InitializeComponent();
         _session = App.Services.GetRequiredService<SessionService>();
         _api = App.Services.GetRequiredService<ApiService>();
-        SignedInLabel.Text = $"Signed in as {_session.Username} ({_session.Role})";
     }
 
     protected override async void OnAppearing()
@@ -29,13 +27,9 @@ public partial class EmployeesPage : ContentPage
         }
     }
 
-    private async void OnRefreshClicked(object? sender, EventArgs e) => await LoadAsync();
+    /// <summary>Called by the refresh button in the top nav bar.</summary>
+    public Task RefreshAsync() => LoadAsync();
 
-    private void OnSignOutClicked(object? sender, EventArgs e)
-    {
-        _session.Clear();
-        App.GoToLogin();
-    }
 
     private async Task LoadAsync()
     {
@@ -113,7 +107,7 @@ public partial class EmployeesPage : ContentPage
     private void RenderListSection(List<EmployeeDto> employees)
     {
         StatusLabel.Text = $"{employees.Count} employees";
-        EmployeesContent.Add(new Label { Text = "All employees", FontAttributes = FontAttributes.Bold });
+        EmployeesContent.Add(new Label { Text = "All employees", FontFamily = "OpenSansSemibold" });
         foreach (var employee in employees)
         {
             EmployeesContent.Add(new Label
@@ -125,7 +119,7 @@ public partial class EmployeesPage : ContentPage
 
     private void RenderCreateSection()
     {
-        EmployeesContent.Add(new Label { Text = "Create employee", FontAttributes = FontAttributes.Bold });
+        EmployeesContent.Add(new Label { Text = "Create employee", FontFamily = "OpenSansSemibold" });
 
         var code = new Entry { Placeholder = "Employee code" };
         var name = new Entry { Placeholder = "Name" };
@@ -204,34 +198,22 @@ public partial class EmployeesPage : ContentPage
 
     private void RenderUpdateSection(List<EmployeeDto> employees)
     {
-        EmployeesContent.Add(new Label { Text = "Select employee for update", FontAttributes = FontAttributes.Bold });
-        _selectedEmployeeId = null;
-
-        var codeEntry = new Entry { Placeholder = "Employee code" };
-        var nameEntry = new Entry { Placeholder = "Name" };
-        var emailEntry = new Entry { Placeholder = "Email", Keyboard = Keyboard.Email };
-        var departmentEntry = new Entry { Placeholder = "Department" };
-        var joinDate = new DatePicker { Date = DateTime.Today };
+        EmployeesContent.Add(new Label { Text = "Tap the pencil to edit an employee", FontFamily = "OpenSansSemibold" });
 
         foreach (var employee in employees)
         {
-            var edit = new Button
+            var edit = EditIcon.Create(() => EmployeeFormPage.OpenAsync(employee, new EmployeeFormOptions
             {
-                Text = "Update",
-                FontSize = 12,
-                Padding = new Thickness(8, 2),
-                HeightRequest = 34
-            };
-            edit.Clicked += (_, _) =>
-            {
-                _selectedEmployeeId = employee.EmployeeId;
-                codeEntry.Text = employee.EmployeeCode;
-                nameEntry.Text = employee.Name;
-                emailEntry.Text = employee.Email;
-                departmentEntry.Text = employee.Department;
-                joinDate.Date = employee.JoiningDate == default ? DateTime.Today : employee.JoiningDate;
-                StatusLabel.Text = $"Loaded employee {employee.EmployeeId} for update.";
-            };
+                Title = "Edit employee",
+                CanEditCode = true,
+                CanEditManagerId = false,
+                SaveAsync = async edited => await _api.UpdateEmployeeAsync(edited.EmployeeId, edited),
+                OnSaved = async () =>
+                {
+                    await LoadAsync();
+                    StatusLabel.Text = $"{employee.Name} updated.";
+                }
+            }), $"Edit {employee.Name}");
 
             EmployeesContent.Add(new HorizontalStackLayout
             {
@@ -243,70 +225,11 @@ public partial class EmployeesPage : ContentPage
                 }
             });
         }
-
-        EmployeesContent.Add(new BoxView { HeightRequest = 1, Color = Colors.LightGray });
-        EmployeesContent.Add(new Label { Text = "Update selected employee", FontAttributes = FontAttributes.Bold });
-        EmployeesContent.Add(codeEntry);
-        EmployeesContent.Add(nameEntry);
-        EmployeesContent.Add(emailEntry);
-        EmployeesContent.Add(departmentEntry);
-        EmployeesContent.Add(joinDate);
-
-        var update = new Button { Text = "Update Employee" };
-        update.Clicked += async (_, _) =>
-        {
-            if (_selectedEmployeeId is not int employeeId)
-            {
-                StatusLabel.Text = "Select an employee to update.";
-                return;
-            }
-
-            await UpdateEmployeeAsync(employeeId, codeEntry.Text, nameEntry.Text,
-                emailEntry.Text, departmentEntry.Text, joinDate.Date ?? DateTime.Today);
-        };
-        EmployeesContent.Add(update);
-    }
-
-    private async Task UpdateEmployeeAsync(int employeeId, string? code, string? name,
-        string? email, string? department, DateTime joiningDate)
-    {
-        if (string.IsNullOrWhiteSpace(code) || string.IsNullOrWhiteSpace(name) ||
-            string.IsNullOrWhiteSpace(email) || string.IsNullOrWhiteSpace(department))
-        {
-            StatusLabel.Text = "Fill employee code, name, email and department.";
-            return;
-        }
-
-        var existing = await _api.GetEmployeeByIdAsync(employeeId);
-        if (!existing.Success || existing.Value is null)
-        {
-            StatusLabel.Text = existing.Message;
-            return;
-        }
-
-        var payload = new EmployeeDto
-        {
-            EmployeeId = employeeId,
-            EmployeeCode = code,
-            Name = name,
-            Email = email,
-            Department = department,
-            JoiningDate = joiningDate,
-            IsActive = existing.Value.IsActive,
-            Role = existing.Value.Role
-        };
-
-        var response = await _api.UpdateEmployeeAsync(employeeId, payload);
-        StatusLabel.Text = response.Success ? "Employee updated." : response.Message;
-        if (response.Success)
-        {
-            await LoadAsync();
-        }
     }
 
     private void RenderStatusSection(List<EmployeeDto> employees)
     {
-        EmployeesContent.Add(new Label { Text = "Activate/deactivate employees", FontAttributes = FontAttributes.Bold });
+        EmployeesContent.Add(new Label { Text = "Activate/deactivate employees", FontFamily = "OpenSansSemibold" });
         foreach (var employee in employees)
         {
             var activate = new Button

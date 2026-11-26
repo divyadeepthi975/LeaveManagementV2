@@ -3,7 +3,7 @@ using LeaveManagement.Mobile.Services;
 
 namespace LeaveManagement.Mobile.Views;
 
-public partial class LeaveBalancePage : ContentPage
+public partial class LeaveBalancePage : ContentPage, IRefreshable
 {
     private readonly SessionService _session;
     private readonly ApiService _api;
@@ -14,7 +14,6 @@ public partial class LeaveBalancePage : ContentPage
         InitializeComponent();
         _session = App.Services.GetRequiredService<SessionService>();
         _api = App.Services.GetRequiredService<ApiService>();
-        SignedInLabel.Text = $"Signed in as {_session.Username} ({_session.Role})";
     }
 
     protected override async void OnAppearing()
@@ -27,16 +26,9 @@ public partial class LeaveBalancePage : ContentPage
         }
     }
 
-    private async void OnRefreshClicked(object? sender, EventArgs e)
-    {
-        await LoadAsync();
-    }
+    /// <summary>Called by the refresh button in the top nav bar.</summary>
+    public Task RefreshAsync() => LoadAsync();
 
-    private void OnSignOutClicked(object? sender, EventArgs e)
-    {
-        _session.Clear();
-        App.GoToLogin();
-    }
 
     private async Task LoadAsync()
     {
@@ -73,7 +65,7 @@ public partial class LeaveBalancePage : ContentPage
                         new Label
                         {
                             Text = item.LeaveType,
-                            FontAttributes = FontAttributes.Bold,
+                            FontFamily = "OpenSansSemibold",
                             FontSize = 16
                         },
                         new Label

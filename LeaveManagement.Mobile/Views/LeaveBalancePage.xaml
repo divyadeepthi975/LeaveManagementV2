@@ -5,16 +5,7 @@
              Title="Leave Balance">
     <ScrollView>
         <VerticalStackLayout Padding="18" Spacing="10">
-            <Label Text="Leave Balance" FontSize="24" FontAttributes="Bold" />
-            <Label x:Name="SignedInLabel" AutomationId="LeaveBalanceSignedInLabel" />
-            <HorizontalStackLayout Spacing="8">
-                <Button Text="Refresh"
-                        Clicked="OnRefreshClicked"
-                        AutomationId="LeaveBalanceRefreshButton" />
-                <Button Text="Sign out"
-                        Clicked="OnSignOutClicked"
-                        AutomationId="LeaveBalanceSignOutButton" />
-            </HorizontalStackLayout>
+            <Label Text="Leave Balance" FontSize="24" FontFamily="OpenSansSemibold" />
             <Label x:Name="StatusLabel"
                    AutomationId="LeaveBalanceStatusLabel" />
             <VerticalStackLayout x:Name="BalanceContent"

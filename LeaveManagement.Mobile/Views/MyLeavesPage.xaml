@@ -5,12 +5,7 @@
              Title="My Leaves">
     <ScrollView>
         <VerticalStackLayout Padding="18" Spacing="10">
-            <Label Text="My Leaves" FontSize="24" FontAttributes="Bold" />
-            <Label x:Name="SignedInLabel" />
-            <HorizontalStackLayout Spacing="8">
-                <Button Text="Refresh" Clicked="OnRefreshClicked" />
-                <Button Text="Sign out" Clicked="OnSignOutClicked" />
-            </HorizontalStackLayout>
+            <Label Text="My Leaves" FontSize="24" FontFamily="OpenSansSemibold" />
             <Label x:Name="StatusLabel" />
             <VerticalStackLayout x:Name="LeavesContent" Spacing="8" />
         </VerticalStackLayout>

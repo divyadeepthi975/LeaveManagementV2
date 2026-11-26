@@ -5,12 +5,7 @@
              Title="Users">
     <ScrollView>
         <VerticalStackLayout Padding="18" Spacing="10">
-            <Label Text="Users" FontSize="24" FontAttributes="Bold" />
-            <Label x:Name="SignedInLabel" AutomationId="UsersSignedInLabel" />
-            <HorizontalStackLayout Spacing="8">
-                <Button Text="Refresh" Clicked="OnRefreshClicked" />
-                <Button Text="Sign out" Clicked="OnSignOutClicked" />
-            </HorizontalStackLayout>
+            <Label Text="Users" FontSize="24" FontFamily="OpenSansSemibold" />
             <Label x:Name="StatusLabel" />
             <VerticalStackLayout x:Name="UsersContent" Spacing="8" />
         </VerticalStackLayout>

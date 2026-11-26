@@ -16,7 +16,7 @@
             <VerticalStackLayout Spacing="4">
                 <Label Text="Leave Management"
                        FontSize="30"
-                       FontAttributes="Bold"
+                       FontFamily="OpenSansSemibold"
                        TextColor="{AppThemeBinding Light=#0F3D3E, Dark=#E4F1F0}" />
                 <Label Text="Sign in to request, review and track leave."
                        FontSize="15"

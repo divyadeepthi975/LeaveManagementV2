@@ -1,14 +1,17 @@
 using LeaveManagement.Mobile.Models;
 using LeaveManagement.Mobile.Services;
+using static LeaveManagement.Mobile.Views.Controls.TableUi;
 
 namespace LeaveManagement.Mobile.Views;
 
-public partial class UsersPage : ContentPage
+public partial class UsersPage : ContentPage, IRefreshable
 {
     private readonly SessionService _session;
     private readonly ApiService _api;
-    private string _activeSubTab = "Create";
-    private int? _selectedUserId;
+    private string _search = string.Empty;
+    private string _roleFilter = "All";
+    private string _statusFilter = "All";
+    private string _departmentFilter = "All";
     private bool _hasLoaded;
 
     public UsersPage()
@@ -16,7 +19,13 @@ public partial class UsersPage : ContentPage
         InitializeComponent();
         _session = App.Services.GetRequiredService<SessionService>();
         _api = App.Services.GetRequiredService<ApiService>();
-        SignedInLabel.Text = $"Signed in as {_session.Username} ({_session.Role})";
+        StatusLabel.PropertyChanged += (_, e) =>
+        {
+            if (e.PropertyName == nameof(Label.Text))
+            {
+                StatusLabel.IsVisible = !string.IsNullOrWhiteSpace(StatusLabel.Text);
+            }
+        };
     }
 
     protected override async void OnAppearing()
@@ -29,13 +38,9 @@ public partial class UsersPage : ContentPage
         }
     }
 
-    private async void OnRefreshClicked(object? sender, EventArgs e) => await LoadAsync();
+    /// <summary>Called by the refresh button in the top nav bar.</summary>
+    public Task RefreshAsync() => LoadAsync();
 
-    private void OnSignOutClicked(object? sender, EventArgs e)
-    {
-        _session.Clear();
-        App.GoToLogin();
-    }
 
     private async Task LoadAsync()
     {
@@ -55,348 +60,307 @@ public partial class UsersPage : ContentPage
             return;
         }
 
-        StatusLabel.Text = "Manage users";
-        RenderSubNavigation();
-
-        switch (_activeSubTab)
-        {
-            case "Employees":
-                RenderUsersList(result.Value);
-                break;
-            case "Update":
-                RenderUpdateSection(result.Value);
-                break;
-            case "Role":
-                RenderRoleSection(result.Value);
-                break;
-            default:
-                RenderCreateSection();
-                break;
-        }
+        StatusLabel.Text = string.Empty;
+        RenderUsersList(result.Value);
     }
 
-    private void RenderSubNavigation()
+    // ---------------- All users: table ----------------
+
+    // Column widths shared by the header and every row so the columns line up.
+    private static readonly (string Header, double Width)[] UserColumns =
     {
-        UsersContent.Add(new ScrollView
-        {
-            Orientation = ScrollOrientation.Horizontal,
-            Content = new HorizontalStackLayout
-            {
-                Spacing = 10,
-                Children =
-                {
-                    CreateSubTabButton("Create"),
-                    CreateSubTabButton("Get all users", "Employees"),
-                    CreateSubTabButton("Update"),
-                    CreateSubTabButton("Role")
-                }
-            }
-        });
-        UsersContent.Add(new BoxView { HeightRequest = 1, Color = Colors.LightGray });
-    }
+        ("ID", 50), ("Code", 90), ("Name", 160), ("Email", 230), ("Department", 120),
+        ("Role", 100), ("Manager", 140), ("Status", 100), ("Edit", 60), ("Action", 120)
+    };
 
-    private Button CreateSubTabButton(string text, string? key = null)
+    private static Grid CreateTableGrid()
     {
-        key ??= text;
-        var selected = _activeSubTab == key;
-        var button = new Button
+        var grid = new Grid { ColumnSpacing = 0, MinimumHeightRequest = 48 };
+        foreach (var column in UserColumns)
         {
-            Text = text,
-            FontSize = 12,
-            Padding = new Thickness(8, 2),
-            HeightRequest = 34,
-            BackgroundColor = Colors.Transparent,
-            TextColor = Color.FromArgb("#7254D8"),
-            BorderColor = Color.FromArgb("#7254D8")
-        };
-        button.Clicked += async (_, _) =>
-        {
-            _activeSubTab = key;
-            await LoadAsync();
-        };
-        return button;
-    }
-
-    private void RenderCreateSection()
-    {
-        UsersContent.Add(new Label { Text = "Create user", FontAttributes = FontAttributes.Bold });
-
-        var code = new Entry { Placeholder = "Employee code" };
-        var name = new Entry { Placeholder = "Name" };
-        var email = new Entry { Placeholder = "Email", Keyboard = Keyboard.Email };
-        var password = new Entry { Placeholder = "Password", IsPassword = true };
-        var department = new Entry { Placeholder = "Department" };
-        var managerId = new Entry { Placeholder = "Manager id", Keyboard = Keyboard.Numeric };
-        var joinDate = new DatePicker { Date = DateTime.Today };
-
-        var createEmployee = new Button { Text = "Create Employee" };
-        createEmployee.Clicked += async (_, _) =>
-            await CreateUserAsync(false, code.Text, name.Text, email.Text, password.Text,
-                department.Text, managerId.Text, joinDate.Date ?? DateTime.Today);
-
-        var createManager = new Button { Text = "Create Manager" };
-        createManager.Clicked += async (_, _) =>
-            await CreateUserAsync(true, code.Text, name.Text, email.Text, password.Text,
-                department.Text, managerId.Text, joinDate.Date ?? DateTime.Today);
-
-        UsersContent.Add(code);
-        UsersContent.Add(name);
-        UsersContent.Add(email);
-        UsersContent.Add(password);
-        UsersContent.Add(department);
-        UsersContent.Add(managerId);
-        UsersContent.Add(joinDate);
-        UsersContent.Add(new HorizontalStackLayout
-        {
-            Spacing = 6,
-            Children = { createEmployee, createManager }
-        });
-    }
-
-    private async Task CreateUserAsync(bool isManager, string? code, string? name, string? email,
-        string? password, string? department, string? managerIdText, DateTime joiningDate)
-    {
-        if (string.IsNullOrWhiteSpace(code) || string.IsNullOrWhiteSpace(name) ||
-            string.IsNullOrWhiteSpace(email) || string.IsNullOrWhiteSpace(password) ||
-            string.IsNullOrWhiteSpace(department))
-        {
-            StatusLabel.Text = "Fill all user fields.";
-            return;
+            grid.ColumnDefinitions.Add(new ColumnDefinition(column.Width));
         }
-
-        if (!int.TryParse(managerIdText, out var managerId))
-        {
-            StatusLabel.Text = "Manager id is required and must be a valid number.";
-            return;
-        }
-
-        var payload = new CreateUserRequest
-        {
-            EmployeeCode = code,
-            Name = name,
-            Email = email,
-            Password = password,
-            Department = department,
-            JoiningDate = joiningDate,
-            ManagerId = managerId
-        };
-
-        var response = isManager
-            ? await _api.CreateManagerAsync(payload)
-            : await _api.CreateAdminEmployeeAsync(payload);
-
-        var successMessage = isManager ? "Manager created successfully." : "Employee created successfully.";
-        StatusLabel.Text = response.Success ? successMessage : response.Message;
-        if (response.Success)
-        {
-            await DisplayAlert("Success", successMessage, "OK");
-            await LoadAsync();
-        }
-        else
-        {
-            await DisplayAlert("Creation failed", response.Message, "OK");
-        }
+        return grid;
     }
 
     private void RenderUsersList(List<EmployeeDto> users)
     {
-        UsersContent.Add(new Label { Text = "All employees", FontAttributes = FontAttributes.Bold });
-        foreach (var user in users)
+        var tableWidth = UserColumns.Sum(c => c.Width) + 2; // + border
+
+        // Search box: magnifier icon + borderless entry in one rounded box.
+        var search = new Entry
         {
-            var row = new HorizontalStackLayout
-            {
-                Spacing = 6,
-                Children =
-                {
-                    new Label
-                    {
-                        Text = $"{user.EmployeeId} - {user.EmployeeCode} | {user.Name} | {user.Email} | {user.Department} | Role:{user.Role} | Active:{user.IsActive} | ManagerId:{user.ManagerId?.ToString() ?? "NA"} | Manager:{(string.IsNullOrWhiteSpace(user.ManagerName) ? "NA" : user.ManagerName)}",
-                        VerticalOptions = LayoutOptions.Center
-                    }
-                }
-            };
-
-            if (user.EmployeeId != _session.EmployeeId)
-            {
-                var isActive = user.IsActive;
-                var toggle = new Button
-                {
-                    Text = isActive ? "Deactivate" : "Activate",
-                    FontSize = 12,
-                    Padding = new Thickness(8, 2),
-                    HeightRequest = 34,
-                    TextColor = isActive ? Color.FromArgb("#D9534F") : Color.FromArgb("#2E7D32"),
-                    BorderColor = isActive ? Color.FromArgb("#D9534F") : Color.FromArgb("#2E7D32")
-                };
-                toggle.Clicked += async (_, _) => await ChangeStatusAsync(user.EmployeeId, !isActive);
-                row.Children.Add(toggle);
-            }
-            UsersContent.Add(row);
-        }
-    }
-
-    private void RenderUpdateSection(List<EmployeeDto> users)
-    {
-        UsersContent.Add(new Label { Text = "Select employee for update", FontAttributes = FontAttributes.Bold });
-        _selectedUserId = null;
-
-        foreach (var user in users.Where(user =>
-                     !user.Role.Equals("Admin", StringComparison.OrdinalIgnoreCase) &&
-                     user.EmployeeId != _session.EmployeeId))
-        {
-            var row = new HorizontalStackLayout
-            {
-                Spacing = 6,
-                Children =
-                {
-                    new Label { Text = $"{user.EmployeeId} - {user.Name} ({user.Role})", VerticalOptions = LayoutOptions.Center }
-                }
-            };
-            var edit = new Button { Text = "Update", FontSize = 12, HeightRequest = 34 };
-            edit.Clicked += (_, _) => PopulateUserForm(user);
-            row.Children.Add(edit);
-            UsersContent.Add(row);
-        }
-
-        UsersContent.Add(new BoxView { HeightRequest = 1, Color = Colors.LightGray });
-        UsersContent.Add(new Label { Text = "Update selected employee", FontAttributes = FontAttributes.Bold });
-
-        var code = new Entry { Placeholder = "Employee code" };
-        var name = new Entry { Placeholder = "Name" };
-        var email = new Entry { Placeholder = "Email", Keyboard = Keyboard.Email };
-        var department = new Entry { Placeholder = "Department" };
-        var managerId = new Entry { Placeholder = "Manager id", Keyboard = Keyboard.Numeric };
-        var joinDate = new DatePicker { Date = DateTime.Today };
-        PopulateFormControls = (user) =>
-        {
-            _selectedUserId = user.EmployeeId;
-            code.Text = user.EmployeeCode;
-            name.Text = user.Name;
-            email.Text = user.Email;
-            department.Text = user.Department;
-            managerId.Text = user.ManagerId?.ToString() ?? string.Empty;
-            joinDate.Date = user.JoiningDate == default ? DateTime.Today : user.JoiningDate;
-            StatusLabel.Text = $"Loaded employee {user.EmployeeId} for update.";
+            Placeholder = "Search users…",
+            Text = _search,
+            FontSize = 14,
+            BackgroundColor = Colors.Transparent,
+            VerticalOptions = LayoutOptions.Center
         };
+        var searchBox = ToolbarBox(Icon("\uE721", "🔍"), search);
+        searchBox.WidthRequest = 320;
+        ToolTipProperties.SetText(searchBox, "Search by name, code, email or department");
 
-        var update = new Button { Text = "Update Employee" };
-        update.Clicked += async (_, _) =>
+        // "+" opens the Add user form.
+        var add = new Button
         {
-            if (_selectedUserId is not int userId)
-            {
-                StatusLabel.Text = "Select an employee to update.";
-                return;
-            }
-            await UpdateUserAsync(userId, code.Text, name.Text, email.Text,
-                department.Text, managerId.Text, joinDate.Date ?? DateTime.Today);
+            Text = "+",
+            FontSize = 22,
+            WidthRequest = 40,
+            HeightRequest = 40,
+            CornerRadius = 20,
+            Padding = 0,
+            BorderWidth = 0,
+            BackgroundColor = Color.FromArgb("#512BD4"),
+            TextColor = Colors.White,
+            VerticalOptions = LayoutOptions.Center
         };
-
-        UsersContent.Add(code);
-        UsersContent.Add(name);
-        UsersContent.Add(email);
-        UsersContent.Add(department);
-        UsersContent.Add(managerId);
-        UsersContent.Add(joinDate);
-        UsersContent.Add(update);
-    }
-
-    private Action<EmployeeDto>? PopulateFormControls;
-
-    private void PopulateUserForm(EmployeeDto user) => PopulateFormControls?.Invoke(user);
-
-    private async Task UpdateUserAsync(int userId, string? code, string? name, string? email,
-        string? department, string? managerIdText, DateTime joiningDate)
-    {
-        if (string.IsNullOrWhiteSpace(code) || string.IsNullOrWhiteSpace(name) ||
-            string.IsNullOrWhiteSpace(email) || string.IsNullOrWhiteSpace(department) ||
-            !int.TryParse(managerIdText, out var managerId))
-        {
-            StatusLabel.Text = "Fill all fields and enter a valid manager id.";
-            return;
-        }
-
-        var existing = await _api.GetAdminEmployeeByIdAsync(userId);
-        if (!existing.Success || existing.Value is null)
-        {
-            StatusLabel.Text = existing.Message;
-            return;
-        }
-
-        if (existing.Value.Role.Equals("Admin", StringComparison.OrdinalIgnoreCase) ||
-            userId == _session.EmployeeId)
-        {
-            StatusLabel.Text = "Admin details cannot be edited.";
-            return;
-        }
-
-        var payload = new EmployeeDto
-        {
-            EmployeeId = userId,
-            EmployeeCode = code,
-            Name = name,
-            Email = email,
-            Department = department,
-            JoiningDate = joiningDate,
-            IsActive = existing.Value.IsActive,
-            ManagerId = managerId,
-            Role = existing.Value.Role
-        };
-
-        var response = await _api.UpdateAdminEmployeeAsync(userId, payload);
-        StatusLabel.Text = response.Success ? "Employee updated." : response.Message;
-        if (response.Success)
+        ToolTipProperties.SetText(add, "Add employee or manager");
+        SemanticProperties.SetDescription(add, "Add employee or manager");
+        add.Clicked += async (_, _) => await CreateUserPage.OpenAsync(users, async message =>
         {
             await LoadAsync();
-        }
-    }
+            StatusLabel.Text = message;
+        });
 
-    private void RenderRoleSection(List<EmployeeDto> users)
-    {
-        UsersContent.Add(new Label { Text = "Change role", FontAttributes = FontAttributes.Bold });
-        foreach (var user in users)
+        // ---- Filters: role, status, department (first option means "all") ----
+        var departments = users.Select(u => u.Department)
+            .Where(d => !string.IsNullOrWhiteSpace(d))
+            .Distinct(StringComparer.OrdinalIgnoreCase)
+            .OrderBy(d => d)
+            .ToList();
+
+        var roleFilter = CreateFilter(new[] { "All roles", "Admin", "Manager", "Employee" }, _roleFilter);
+        var statusFilter = CreateFilter(new[] { "All statuses", "Active", "Inactive" }, _statusFilter);
+        var departmentFilter = CreateFilter(new[] { "All departments" }.Concat(departments).ToList(), _departmentFilter);
+        var clear = new Button
         {
-            var row = new HorizontalStackLayout
+            Text = "Clear",
+            FontSize = 13,
+            HeightRequest = ToolbarHeight,
+            Padding = new Thickness(12, 0),
+            BackgroundColor = Colors.Transparent,
+            TextColor = Color.FromArgb("#B9AEE8"),
+            BorderWidth = 0,
+            VerticalOptions = LayoutOptions.Center
+        };
+        ToolTipProperties.SetText(clear, "Clear search and filters");
+
+        // Funnel icon marks the filter group.
+        var filterIcon = Icon("\uE71C", "⏷");
+        ToolTipProperties.SetText(filterIcon, "Filters");
+
+        var filters = new HorizontalStackLayout
+        {
+            Spacing = 10,
+            VerticalOptions = LayoutOptions.Center,
+            Children = { filterIcon, roleFilter, statusFilter, departmentFilter, clear }
+        };
+
+        // One row, same width as the table: search on the left, filters on the right.
+        var toolbar = new Grid
+        {
+            WidthRequest = tableWidth,
+            ColumnSpacing = 16,
+            Margin = new Thickness(0, 4, 0, 4),
+            HorizontalOptions = LayoutOptions.Start,
+            ColumnDefinitions = { new ColumnDefinition(GridLength.Auto), new ColumnDefinition(GridLength.Star) }
+        };
+        toolbar.Add(searchBox, 0);
+        filters.HorizontalOptions = LayoutOptions.End;
+        toolbar.Add(filters, 1);
+        UsersContent.Add(new ScrollView { Orientation = ScrollOrientation.Horizontal, Content = toolbar });
+
+        var table = new VerticalStackLayout { Spacing = 0 };
+        var count = new Label { FontSize = 13, TextColor = Colors.Gray };
+
+        void Fill()
+        {
+            table.Clear();
+
+            // Header row
+            var header = CreateTableGrid();
+            header.BackgroundColor = Color.FromArgb("#2A2140");
+            for (var i = 0; i < UserColumns.Length; i++)
             {
-                Spacing = 6,
+                header.Add(Cell(UserColumns[i].Header, header: true), i);
+            }
+            table.Add(header);
+
+            var term = _search.Trim();
+            var visible = users
+                .Where(u => term.Length == 0 ||
+                            u.Name.Contains(term, StringComparison.OrdinalIgnoreCase) ||
+                            u.EmployeeCode.Contains(term, StringComparison.OrdinalIgnoreCase) ||
+                            u.Email.Contains(term, StringComparison.OrdinalIgnoreCase) ||
+                            u.Department.Contains(term, StringComparison.OrdinalIgnoreCase))
+                .Where(u => _roleFilter == AllOption || u.Role.Equals(_roleFilter, StringComparison.OrdinalIgnoreCase))
+                .Where(u => _statusFilter == AllOption || u.IsActive == (_statusFilter == "Active"))
+                .Where(u => _departmentFilter == AllOption || u.Department.Equals(_departmentFilter, StringComparison.OrdinalIgnoreCase))
+                .OrderBy(u => u.Role.Equals("Admin", StringComparison.OrdinalIgnoreCase) ? 0 : 1)
+                .ThenBy(u => u.Name)
+                .ToList();
+
+            count.Text = visible.Count == users.Count
+                ? $"{users.Count} users"
+                : $"Showing {visible.Count} of {users.Count} users";
+
+            for (var r = 0; r < visible.Count; r++)
+            {
+                table.Add(CreateUserRow(visible[r], striped: r % 2 == 1));
+            }
+
+            if (visible.Count == 0)
+            {
+                table.Add(new Label { Text = "No users match your search or filters.", TextColor = Colors.Gray, Padding = new Thickness(10, 14) });
+            }
+
+            clear.IsVisible = _roleFilter != AllOption || _statusFilter != AllOption ||
+                              _departmentFilter != AllOption || _search.Length > 0;
+        }
+
+        search.TextChanged += (_, e) =>
+        {
+            _search = e.NewTextValue ?? string.Empty;
+            Fill();
+        };
+        roleFilter.SelectedIndexChanged += (_, _) => { _roleFilter = FilterValue(roleFilter); Fill(); };
+        statusFilter.SelectedIndexChanged += (_, _) => { _statusFilter = FilterValue(statusFilter); Fill(); };
+        departmentFilter.SelectedIndexChanged += (_, _) => { _departmentFilter = FilterValue(departmentFilter); Fill(); };
+        clear.Clicked += (_, _) =>
+        {
+            _roleFilter = _statusFilter = _departmentFilter = AllOption;
+            _search = string.Empty;
+            search.Text = string.Empty;
+            roleFilter.SelectedIndex = statusFilter.SelectedIndex = departmentFilter.SelectedIndex = 0;
+            Fill();
+        };
+
+        Fill();
+
+        // Above the table: user count on the left, "+" at the table's top-right corner.
+        var tableHeader = new Grid
+        {
+            WidthRequest = tableWidth,
+            HorizontalOptions = LayoutOptions.Start,
+            Margin = new Thickness(0, 0, 0, 8),
+            ColumnDefinitions = { new ColumnDefinition(GridLength.Star), new ColumnDefinition(GridLength.Auto) }
+        };
+        count.VerticalOptions = LayoutOptions.Center;
+        tableHeader.Add(count, 0);
+        tableHeader.Add(add, 1);
+
+        // Scrolls sideways on narrow windows instead of squashing the columns.
+        UsersContent.Add(new ScrollView
+        {
+            Orientation = ScrollOrientation.Horizontal,
+            Content = new VerticalStackLayout
+            {
+                HorizontalOptions = LayoutOptions.Start,
                 Children =
                 {
-                    new Label
+                    tableHeader,
+                    new Border
                     {
-                        Text = $"{user.EmployeeId} - {user.Name} | Role:{user.Role} | Active:{(user.IsActive ? "Yes" : "No")} | ManagerId:{user.ManagerId?.ToString() ?? "NA"}",
-                        VerticalOptions = LayoutOptions.Center
+                        WidthRequest = tableWidth,
+                        HorizontalOptions = LayoutOptions.Start,
+                        Stroke = Color.FromArgb("#333333"),
+                        StrokeThickness = 1,
+                        StrokeShape = new Microsoft.Maui.Controls.Shapes.RoundRectangle { CornerRadius = 10 },
+                        Content = table
                     }
                 }
-            };
-
-            if (user.Role.Equals("Employee", StringComparison.OrdinalIgnoreCase))
-            {
-                var convert = new Button
-                {
-                    Text = "Convert to Manager",
-                    FontSize = 12,
-                    HeightRequest = 34,
-                    IsEnabled = user.IsActive
-                };
-                convert.Clicked += async (_, _) => await ChangeRoleAsync(user.EmployeeId, true);
-                row.Children.Add(convert);
             }
-            else if (user.Role.Equals("Manager", StringComparison.OrdinalIgnoreCase))
-            {
-                var managerId = new Entry { Placeholder = "Manager ID to assign", Keyboard = Keyboard.Numeric, WidthRequest = 150 };
-                var convert = new Button
-                {
-                    Text = "Convert to Employee",
-                    FontSize = 12,
-                    HeightRequest = 34,
-                    IsEnabled = user.IsActive
-                };
-                convert.Clicked += async (_, _) => await ChangeRoleAsync(user.EmployeeId, false, managerId.Text);
-                row.Children.Add(managerId);
-                row.Children.Add(convert);
-            }
+        });
+    }
 
-            UsersContent.Add(row);
+    private View CreateUserRow(EmployeeDto user, bool striped)
+    {
+        var row = CreateTableGrid();
+        row.BackgroundColor = striped ? Color.FromArgb("#252525") : Color.FromArgb("#1F1F1F");
+
+        var isAdmin = user.Role.Equals("Admin", StringComparison.OrdinalIgnoreCase);
+        var isSelf = user.EmployeeId == _session.EmployeeId;
+        var manager = string.IsNullOrWhiteSpace(user.ManagerName) ? "—" : user.ManagerName;
+
+        row.Add(Cell(user.EmployeeId.ToString()), 0);
+        row.Add(Cell(user.EmployeeCode), 1);
+        row.Add(Cell(user.Name), 2);
+        row.Add(Cell(user.Email), 3);
+        row.Add(Cell(user.Department), 4);
+        row.Add(Badge(user.Role, user.Role.ToLowerInvariant() switch
+        {
+            "admin" => "#E57373",
+            "manager" => "#7C6BEA",
+            _ => "#4F8EF7"
+        }), 5);
+        row.Add(Cell(manager), 6);
+        row.Add(user.IsActive ? Badge("Active", "#34C38F") : Badge("Inactive", "#8A8F98"), 7);
+
+        // Admin accounts can't be edited or deactivated from here.
+        if (isAdmin || isSelf)
+        {
+            row.Add(Cell("—"), 8);
+            row.Add(Cell("—"), 9);
+            return row;
         }
+
+        var edit = EditIcon.Create(() => OpenEditFormAsync(user), $"Edit {user.Name}");
+        edit.HorizontalOptions = LayoutOptions.Start;
+        edit.Margin = new Thickness(6, 0, 0, 0);
+        row.Add(edit, 8);
+
+        var actionHex = user.IsActive ? "#E57373" : "#34C38F";
+        var toggle = new Button
+        {
+            Text = user.IsActive ? "Deactivate" : "Activate",
+            FontSize = 12,
+            HeightRequest = 30,
+            Padding = new Thickness(10, 0),
+            Margin = new Thickness(10, 0),
+            HorizontalOptions = LayoutOptions.Start,
+            VerticalOptions = LayoutOptions.Center,
+            BackgroundColor = Colors.Transparent,
+            TextColor = Color.FromArgb(actionHex),
+            BorderColor = Color.FromArgb(actionHex),
+            BorderWidth = 1
+        };
+        ToolTipProperties.SetText(toggle, user.IsActive ? $"Deactivate {user.Name}" : $"Activate {user.Name}");
+        toggle.Clicked += async (_, _) => await ConfirmAndChangeStatusAsync(user);
+        row.Add(toggle, 9);
+
+        return row;
+    }
+
+    /// <summary>Opens the shared update form for a manager or employee.</summary>
+    private Task OpenEditFormAsync(EmployeeDto user)
+    {
+        var isManager = user.Role.Equals("Manager", StringComparison.OrdinalIgnoreCase);
+        return EmployeeFormPage.OpenAsync(user, new EmployeeFormOptions
+        {
+            Title = isManager ? "Edit manager" : "Edit employee",
+            CanEditCode = true,
+            // Managers report directly to the admin, so only employees need a manager assigned.
+            CanEditManagerId = !isManager,
+            ShowManager = !isManager,
+            SaveAsync = async edited => await _api.UpdateAdminEmployeeAsync(edited.EmployeeId, edited),
+            OnSaved = async () =>
+            {
+                await LoadAsync();
+                StatusLabel.Text = $"{user.Name} updated.";
+            }
+        });
+    }
+
+    private async Task ConfirmAndChangeStatusAsync(EmployeeDto user)
+    {
+        if (user.IsActive &&
+            !await DisplayAlertAsync($"Deactivate {user.Name}?",
+                "They won't be able to sign in until they are activated again.", "Deactivate", "Cancel"))
+        {
+            return;
+        }
+
+        await ChangeStatusAsync(user.EmployeeId, !user.IsActive);
     }
 
     private async Task ChangeStatusAsync(int userId, bool isActive)
@@ -408,44 +372,7 @@ public partial class UsersPage : ContentPage
             return;
         }
 
-        var message = isActive ? "User activated." : "User deactivated.";
-        StatusLabel.Text = message;
-        await DisplayAlert("User Status", message, "OK");
         await LoadAsync();
-    }
-
-    private async Task ChangeRoleAsync(int userId, bool toManager, string? managerIdText = null)
-    {
-        if (!toManager)
-        {
-            if (!int.TryParse(managerIdText, out var managerId))
-            {
-                StatusLabel.Text = "Enter valid manager id before changing role to Employee.";
-                return;
-            }
-
-            var response = await _api.ChangeUserToEmployeeAsync(userId, managerId);
-            if (!response.Success)
-            {
-                StatusLabel.Text = response.Message;
-                return;
-            }
-
-            StatusLabel.Text = "Changed to Employee.";
-            await DisplayAlert("Role", "Changed to Employee.", "OK");
-            await LoadAsync();
-            return;
-        }
-
-        var managerResponse = await _api.ChangeUserToManagerAsync(userId);
-        if (!managerResponse.Success)
-        {
-            StatusLabel.Text = managerResponse.Message;
-            return;
-        }
-
-        StatusLabel.Text = "Changed to Manager.";
-        await DisplayAlert("Role", "Changed to Manager.", "OK");
-        await LoadAsync();
+        StatusLabel.Text = isActive ? "User activated." : "User deactivated.";
     }
 }

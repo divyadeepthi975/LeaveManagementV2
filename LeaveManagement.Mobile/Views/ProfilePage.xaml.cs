@@ -7,19 +7,22 @@ public partial class ProfilePage : ContentPage
 {
     private readonly SessionService _session;
     private readonly ApiService _api;
-    private bool _showUpdateForm;
- 
-    private Entry? _nameEntry;
-    private Entry? _emailEntry;
-    private Entry? _departmentEntry;
-    private DatePicker? _joiningDatePicker;
+    private bool _justSaved;
 
     public ProfilePage()
     {
         InitializeComponent();
         _session = App.Services.GetRequiredService<SessionService>();
         _api = App.Services.GetRequiredService<ApiService>();
-        SignedInLabel.Text = $"Signed in as {_session.Username} ({_session.Role})";
+
+        // Cards stretch with the window up to a comfortable 960px.
+        SizeChanged += (_, _) =>
+        {
+            if (Width > 0)
+            {
+                PageRoot.WidthRequest = Math.Min(960, Width);
+            }
+        };
     }
 
     protected override async void OnAppearing()
@@ -28,11 +31,7 @@ public partial class ProfilePage : ContentPage
         await LoadProfileAsync();
     }
 
-    private async void OnRefreshClicked(object? sender, EventArgs e)
-    {
-        await LoadProfileAsync();
-    }
-
+  
     private async Task LoadProfileAsync()
     {
         StatusLabel.Text = "Loading profile...";
@@ -46,111 +45,240 @@ public partial class ProfilePage : ContentPage
         }
 
         var current = result.Value;
-        StatusLabel.Text = string.Empty;
+        StatusLabel.Text = _justSaved ? "Profile updated." : string.Empty;
+        _justSaved = false;
         RenderProfile(current);
     }
+
+    // ---------------- Layout ----------------
+
+    private static readonly Color Accent = Color.FromArgb("#7C6BEA");
+    private static readonly Color CardBackground = Color.FromArgb("#252525");
+    private static readonly Color CardBorder = Color.FromArgb("#333333");
+    private static readonly Color Muted = Color.FromArgb("#9E9E9E");
+    private static readonly Color ValueText = Color.FromArgb("#ECECEC");
 
     private void RenderProfile(EmployeeDto current)
     {
         ProfileContent.Clear();
-        ProfileContent.Add(new Label{Text= $"EmployeeId:{current.EmployeeId}"});
-        ProfileContent.Add(new Label{Text=$"EmployeeCode:{current.EmployeeCode}"});
-        ProfileContent.Add(new Label { Text = $"Name: {current.Name}" });
-        ProfileContent.Add(new Label { Text = $"Email: {current.Email}" });
-        ProfileContent.Add(new Label { Text = $"Department: {current.Department}" });
-        ProfileContent.Add(new Label { Text = $"Role: {current.Role}" });
-        ProfileContent.Add(new Label { Text = $"Manager Id: {(current.ManagerId?.ToString() ?? "No Manager")}" });
-        ProfileContent.Add(new Label { Text = $"Manager Name: {(!string.IsNullOrWhiteSpace(current.ManagerName) ? current.ManagerName : "No Manager")}" });
+        ProfileContent.Add(CreateHeaderCard(current));
+        ProfileContent.Add(CreateDetailsCard(current));
+    }
 
+    /// <summary>Top card: big avatar, name, role tag, department and email, Edit profile button.</summary>
+    private View CreateHeaderCard(EmployeeDto me)
+    {
+        var avatar = new Border
+        {
+            WidthRequest = 96,
+            HeightRequest = 96,
+            BackgroundColor = Color.FromArgb("#2A2140"),
+            Stroke = Accent,
+            StrokeThickness = 2,
+            StrokeShape = new Microsoft.Maui.Controls.Shapes.RoundRectangle { CornerRadius = 48 },
+            VerticalOptions = LayoutOptions.Center,
+            Content = new Label
+            {
+                Text = Initials(me.Name),
+                FontSize = 34,
+                FontFamily = "OpenSansSemibold",
+                TextColor = Color.FromArgb("#C9BFF5"),
+                HorizontalOptions = LayoutOptions.Center,
+                VerticalOptions = LayoutOptions.Center
+            }
+        };
+
+        var identity = new VerticalStackLayout
+        {
+            Spacing = 6,
+            VerticalOptions = LayoutOptions.Center,
+            Children =
+            {
+                new Label { Text = me.Name, FontSize = 30, FontFamily = "OpenSansSemibold", TextColor = ValueText },
+                new HorizontalStackLayout
+                {
+                    Spacing = 10,
+                    Children =
+                    {
+                        RoleBadge(me.Role),
+                        new Label { Text = me.Department, FontSize = 16, TextColor = Muted, VerticalOptions = LayoutOptions.Center }
+                    }
+                },
+                new Label { Text = me.Email, FontSize = 16, TextColor = Muted }
+            }
+        };
+
+        var grid = new Grid
+        {
+            ColumnSpacing = 24,
+            ColumnDefinitions =
+            {
+                new ColumnDefinition(GridLength.Auto),
+                new ColumnDefinition(GridLength.Star),
+                new ColumnDefinition(GridLength.Auto)
+            }
+        };
+        grid.Add(avatar, 0);
+        grid.Add(identity, 1);
+
+        // Employees and managers can edit their own details; admin details are fixed.
         if (_session.Role.Equals("Employee", StringComparison.OrdinalIgnoreCase) ||
             _session.Role.Equals("Manager", StringComparison.OrdinalIgnoreCase))
         {
-            var toggleUpdate = new Button
+            var edit = new Button
             {
-                Text = _showUpdateForm ? "Hide Update Profile" : "Update Profile",
-                FontSize = 12,
-                Padding = new Thickness(8, 2),
-                HeightRequest = 30
+                Text = "✎  Edit profile",
+                FontSize = 14,
+                HeightRequest = 38,
+                Padding = new Thickness(16, 0),
+                VerticalOptions = LayoutOptions.Start,
+                BackgroundColor = Colors.Transparent,
+                TextColor = Color.FromArgb("#C9BFF5"),
+                BorderColor = Accent,
+                BorderWidth = 1
             };
-            toggleUpdate.Clicked += (_, _) =>
+            ToolTipProperties.SetText(edit, "Edit profile");
+            edit.Clicked += async (_, _) => await EmployeeFormPage.OpenAsync(me, new EmployeeFormOptions
             {
-                _showUpdateForm = !_showUpdateForm;
-                RenderProfile(current);
-            };
-            ProfileContent.Add(toggleUpdate);
-
-            if (_showUpdateForm)
-            {
-                RenderUpdateForm(current);
-            }
+                Title = "Edit profile",
+                CanEditCode = false,
+                CanEditManagerId = false,
+                SaveAsync = async edited => await _api.UpdateEmployeeAsync(_session.EmployeeId, edited),
+                // The page reloads itself when it reappears; just flag the success message.
+                OnSaved = () =>
+                {
+                    _justSaved = true;
+                    return Task.CompletedTask;
+                }
+            });
+            grid.Add(edit, 2);
         }
+
+        return Card(grid, new Thickness(28, 24));
     }
 
-    private void RenderUpdateForm(EmployeeDto current)
+    /// <summary>Details card: two-column grid of label / value pairs.</summary>
+    private static View CreateDetailsCard(EmployeeDto me)
     {
-        ProfileContent.Add(new BoxView { HeightRequest = 1, Color = Colors.LightGray });
-        ProfileContent.Add(new Label { Text = "Update profile", FontAttributes = FontAttributes.Bold });
+        var reportsTo = string.IsNullOrWhiteSpace(me.ManagerName)
+            ? "—"
+            : me.ManagerId is int id ? $"{me.ManagerName} (ID {id})" : me.ManagerName;
 
-       
-        _nameEntry = new Entry { Placeholder = "Name", Text = current.Name };
-        _emailEntry = new Entry { Placeholder = "Email", Text = current.Email };
-        _departmentEntry = new Entry { Placeholder = "Department", Text = current.Department };
-        _joiningDatePicker = new DatePicker { Date = current.JoiningDate == default ? DateTime.Today : current.JoiningDate };
-
-        var managerDetails = new Label
+        var fields = new (string Label, View Value)[]
         {
-            Text = $"Manager Id: {(current.ManagerId?.ToString() ?? "No Manager")} | Manager Name: {(!string.IsNullOrWhiteSpace(current.ManagerName) ? current.ManagerName : "Not assigned")}",
-            FontSize = 12,
-            TextColor = Colors.Gray
+            ("Full name", Value(me.Name)),
+            ("Email", Value(me.Email)),
+            ("Employee code", Value(me.EmployeeCode)),
+            ("Employee ID", Value(me.EmployeeId.ToString())),
+            ("Department", Value(me.Department)),
+            ("Role", Value(me.Role)),
+            ("Joining date", Value(me.JoiningDate == default ? "—" : me.JoiningDate.ToString("dd MMM yyyy"))),
+            ("Reports to", Value(reportsTo)),
+            ("Status", StatusBadge(me.IsActive))
         };
 
-        var save = new Button { Text = "Save Profile" };
-        save.Clicked += async (_, _) => await SaveProfileAsync(current);
+        var grid = new Grid
+        {
+            ColumnSpacing = 40,
+            RowSpacing = 22,
+            ColumnDefinitions = { new ColumnDefinition(GridLength.Star), new ColumnDefinition(GridLength.Star) }
+        };
+        for (var i = 0; i < fields.Length; i++)
+        {
+            var row = i / 2;
+            if (grid.RowDefinitions.Count <= row)
+            {
+                grid.RowDefinitions.Add(new RowDefinition(GridLength.Auto));
+            }
 
-        ProfileContent.Add(_nameEntry);
-        ProfileContent.Add(_emailEntry);
-        ProfileContent.Add(_departmentEntry);
-        ProfileContent.Add(managerDetails);
-        ProfileContent.Add(_joiningDatePicker);
-        ProfileContent.Add(save);
+            grid.Add(new VerticalStackLayout
+            {
+                Spacing = 4,
+                Children =
+                {
+                    new Label { Text = fields[i].Label, FontSize = 13, TextColor = Muted },
+                    fields[i].Value
+                }
+            }, i % 2, row);
+        }
+
+        var body = new VerticalStackLayout
+        {
+            Spacing = 18,
+            Children =
+            {
+                new Label { Text = "Personal details", FontSize = 18, FontFamily = "OpenSansSemibold", TextColor = ValueText },
+                new BoxView { HeightRequest = 1, Color = CardBorder },
+                grid
+            }
+        };
+
+        return Card(body, new Thickness(28, 22));
     }
 
-    private async Task SaveProfileAsync(EmployeeDto current)
+    private static Label Value(string text) => new()
     {
-        if (string.IsNullOrWhiteSpace(_nameEntry?.Text) ||
-            string.IsNullOrWhiteSpace(_emailEntry?.Text) ||
-            string.IsNullOrWhiteSpace(_departmentEntry?.Text) ||
-            _joiningDatePicker is null)
+        Text = string.IsNullOrWhiteSpace(text) ? "—" : text,
+        FontSize = 17,
+        TextColor = ValueText,
+        LineBreakMode = LineBreakMode.WordWrap
+    };
+
+    private static Border Card(View content, Thickness padding) => new()
+    {
+        Padding = padding,
+        BackgroundColor = CardBackground,
+        Stroke = CardBorder,
+        StrokeThickness = 1,
+        StrokeShape = new Microsoft.Maui.Controls.Shapes.RoundRectangle { CornerRadius = 14 },
+        Content = content
+    };
+
+    private static View Pill(string text, string hex)
+    {
+        var color = Color.FromArgb(hex);
+        return new Border
         {
-            StatusLabel.Text = "Fill all profile fields.";
+            Padding = new Thickness(12, 4),
+            HorizontalOptions = LayoutOptions.Start,
+            VerticalOptions = LayoutOptions.Center,
+            BackgroundColor = color.WithAlpha(0.15f),
+            Stroke = color.WithAlpha(0.5f),
+            StrokeThickness = 1,
+            StrokeShape = new Microsoft.Maui.Controls.Shapes.RoundRectangle { CornerRadius = 12 },
+            Content = new Label { Text = text, FontSize = 13, TextColor = color }
+        };
+    }
+
+    private static View RoleBadge(string role) => Pill(role, role.ToLowerInvariant() switch
+    {
+        "admin" => "#E57373",
+        "manager" => "#7C6BEA",
+        _ => "#4F8EF7"
+    });
+
+    private static View StatusBadge(bool isActive) =>
+        isActive ? Pill("Active", "#34C38F") : Pill("Inactive", "#8A8F98");
+
+    /// <summary>"Bala Krishna" → "BK", "Admin" → "A".</summary>
+    private static string Initials(string name)
+    {
+        var parts = name.Split(' ', StringSplitOptions.RemoveEmptyEntries);
+        return parts.Length switch
+        {
+            0 => "?",
+            1 => parts[0][..1].ToUpperInvariant(),
+            _ => string.Concat(parts[0][..1], parts[^1][..1]).ToUpperInvariant()
+        };
+    }
+
+    private async void OnSignOutClicked(object? sender, EventArgs e)
+    {
+        if (!await DisplayAlertAsync("Sign out?", "You will need to sign in again to continue.", "Sign out", "Cancel"))
+        {
             return;
         }
 
-        var payload = new EmployeeDto
-        {
-            EmployeeId = _session.EmployeeId,
-            EmployeeCode = current.EmployeeCode,
-            Name = _nameEntry.Text,
-            Email = _emailEntry.Text,
-            Department = _departmentEntry.Text,
-            JoiningDate = _joiningDatePicker.Date ?? DateTime.Today,
-            IsActive = current.IsActive,
-            ManagerId = current.ManagerId,
-            ManagerName = current.ManagerName,
-            Role = _session.Role
-        };
-
-        var response = await _api.UpdateEmployeeAsync(_session.EmployeeId, payload);
-        StatusLabel.Text = response.Success ? "Profile updated." : response.Message;
-        if (response.Success)
-        {
-            _showUpdateForm = false;
-            await LoadProfileAsync();
-        }
-    }
-
-    private void OnSignOutClicked(object? sender, EventArgs e)
-    {
         _session.Clear();
         App.GoToLogin();
     }

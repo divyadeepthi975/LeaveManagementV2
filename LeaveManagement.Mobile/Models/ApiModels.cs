@@ -8,6 +8,13 @@ public class DashboardSummaryDto
     public int ApprovedRequests { get; set; }
     public int RejectedRequests { get; set; }
     public int TotalLeavesTaken { get; set; }
+
+    // Admin-only
+    public int TotalManagers { get; set; }
+    public int TotalStaff { get; set; }
+    public int ActiveUsers { get; set; }
+    public int InactiveUsers { get; set; }
+    public int OnLeaveToday { get; set; }
 }
 
 public class EmployeeDto
@@ -22,6 +29,16 @@ public class EmployeeDto
     public int? ManagerId { get; set; }
     public string? ManagerName { get; set; }
     public string Role { get; set; } = string.Empty;
+}
+
+/// <summary>One row in the list behind a dashboard card.</summary>
+public class DashboardDetailDto
+{
+    public int Id { get; set; }
+    public string Title { get; set; } = string.Empty;
+    public string Subtitle { get; set; } = string.Empty;
+    public string? Detail { get; set; }
+    public string? Badge { get; set; }
 }
 
 public class CreateUserRequest

@@ -5,12 +5,7 @@
              Title="Leave Types">
     <ScrollView>
         <VerticalStackLayout Padding="18" Spacing="10">
-            <Label Text="Leave Types" FontSize="24" FontAttributes="Bold" />
-            <Label x:Name="SignedInLabel" />
-            <HorizontalStackLayout Spacing="8">
-                <Button Text="Refresh" Clicked="OnRefreshClicked" AutomationId="LeaveTypesRefreshButton" />
-                <Button Text="Sign out" Clicked="OnSignOutClicked" AutomationId="LeaveTypesSignOutButton" />
-            </HorizontalStackLayout>
+            <Label Text="Leave Types" FontSize="24" FontFamily="OpenSansSemibold" />
             <Label x:Name="StatusLabel" AutomationId="LeaveTypesStatusLabel" />
             <VerticalStackLayout x:Name="LeaveTypesContent" Spacing="8" />
         </VerticalStackLayout>
