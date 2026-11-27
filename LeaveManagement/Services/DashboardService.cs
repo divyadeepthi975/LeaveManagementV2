@@ -53,8 +53,12 @@ namespace LeaveManagement.Services
 
         /// <summary>Approved/rejected requests; a manager only sees the ones they decided.</summary>
         private IQueryable<Leaverequest> DecidedScope(string status, int? managerId, string? managerUsername) =>
+            // approvedby now holds the manager's name (older rows may still hold their username).
             LeaveScope(managerId).Where(l =>
-                l.status == status && (!managerId.HasValue || l.approvedby == managerUsername));
+                l.status == status &&
+                (!managerId.HasValue ||
+                 l.approvedby == managerUsername ||
+                 l.approvedby == _db.Employees.Where(e => e.EmployeeId == managerId.Value).Select(e => e.Name).FirstOrDefault()));
 
         /// <summary>All non-admin users (admin views only).</summary>
         private IQueryable<Employee> NonAdminUsers() =>
@@ -107,7 +111,8 @@ namespace LeaveManagement.Services
             {
                 summary.TotalManagers = await UsersWithRole("Manager").CountAsync();
                 summary.TotalStaff = await UsersWithRole("Employee").CountAsync();
-                summary.ActiveUsers = await NonAdminUsers().CountAsync(e => e.IsActive);
+                // Includes the admin, so the number matches the Users tab filtered to "Active".
+                summary.ActiveUsers = await _db.Employees.CountAsync(e => e.loginuser != null && e.IsActive);
                 summary.InactiveUsers = await NonAdminUsers().CountAsync(e => !e.IsActive);
                 summary.OnLeaveToday = await OnLeaveTodayScope().Select(l => l.employeeid).Distinct().CountAsync();
             }
@@ -162,6 +167,7 @@ namespace LeaveManagement.Services
                     e.Department,
                     e.Email,
                     e.IsActive,
+                    e.JoiningDate,
                     Role = e.loginuser != null ? e.loginuser.role : string.Empty,
                     ManagerName = e.Manager != null ? e.Manager.Name : null
                 })
@@ -173,7 +179,12 @@ namespace LeaveManagement.Services
                 Title = u.Name,
                 Subtitle = $"{u.EmployeeCode} · {u.Department} · {u.Email}",
                 Detail = string.IsNullOrWhiteSpace(u.ManagerName) ? u.Role : $"{u.Role} · Reports to {u.ManagerName}",
-                Badge = showStatus ? (u.IsActive ? "Active" : "Inactive") : u.Role
+                Badge = showStatus ? (u.IsActive ? "Active" : "Inactive") : u.Role,
+                Kind = "User",
+                Category = u.Department,
+                Role = u.Role,
+                Status = u.IsActive ? "Active" : "Inactive",
+                FromDate = u.JoiningDate
             }).ToList();
         }
 
@@ -204,7 +215,12 @@ namespace LeaveManagement.Services
                     Title = l.Name,
                     Subtitle = $"{l.LeaveType} · {l.fromdate:dd MMM} – {l.todate:dd MMM yyyy} ({days} day{(days == 1 ? "" : "s")})",
                     Detail = $"{l.reason}{decidedBy}",
-                    Badge = l.status
+                    Badge = l.status,
+                    Kind = "Leave",
+                    Category = l.LeaveType,
+                    Status = l.status,
+                    FromDate = l.fromdate,
+                    ToDate = l.todate
                 };
             }).ToList();
         }

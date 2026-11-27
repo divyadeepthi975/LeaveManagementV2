@@ -19,5 +19,25 @@ namespace LeaveManagement.DTO
 
         /// <summary>Short tag shown on the right, e.g. "Manager", "Inactive", "Pending".</summary>
         public string? Badge { get; set; }
+
+        // ---- Filter fields (used by the app's filter dropdowns) ----
+
+        /// <summary>"User" or "Leave".</summary>
+        public string Kind { get; set; } = string.Empty;
+
+        /// <summary>Department for user rows, leave type for leave rows.</summary>
+        public string? Category { get; set; }
+
+        /// <summary>Role for user rows (Manager / Employee).</summary>
+        public string? Role { get; set; }
+
+        /// <summary>Active / Inactive for users, Pending / Approved / Rejected for leaves.</summary>
+        public string? Status { get; set; }
+
+        /// <summary>Leave start date for leave rows, joining date for user rows.</summary>
+        public DateTime? FromDate { get; set; }
+
+        /// <summary>Leave end date for leave rows (null for user rows).</summary>
+        public DateTime? ToDate { get; set; }
     }
 }

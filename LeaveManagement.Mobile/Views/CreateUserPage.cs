@@ -18,6 +18,7 @@ public class CreateUserPage : ContentPage
     private readonly Func<string, Task> _onCreated;
 
     private bool _isManager;
+    private readonly bool _managerMode; // opened by a manager: adds an employee who reports to them
     private readonly Button _employeeOption;
     private readonly Button _managerOption;
     private readonly Entry _code;
@@ -34,13 +35,18 @@ public class CreateUserPage : ContentPage
     /// <param name="allUsers">Used to offer active managers in the "Reports to" list.</param>
     /// <param name="onCreated">Runs after the user is created (receives a success message).</param>
     public static Task OpenAsync(IEnumerable<EmployeeDto> allUsers, Func<string, Task> onCreated) =>
-        Shell.Current.Navigation.PushAsync(new CreateUserPage(allUsers, onCreated));
+        Shell.Current.Navigation.PushAsync(new CreateUserPage(allUsers, onCreated, managerMode: false));
 
-    private CreateUserPage(IEnumerable<EmployeeDto> allUsers, Func<string, Task> onCreated)
+    /// <summary>Manager version: adds an employee to the signed-in manager's team (no role or manager choice).</summary>
+    public static Task OpenForManagerAsync(Func<string, Task> onCreated) =>
+        Shell.Current.Navigation.PushAsync(new CreateUserPage(Array.Empty<EmployeeDto>(), onCreated, managerMode: true));
+
+    private CreateUserPage(IEnumerable<EmployeeDto> allUsers, Func<string, Task> onCreated, bool managerMode)
     {
         _api = App.Services.GetRequiredService<ApiService>();
         _session = App.Services.GetRequiredService<SessionService>();
         _onCreated = onCreated;
+        _managerMode = managerMode;
         _managers = allUsers
             .Where(u => u.IsActive && u.Role.Equals("Manager", StringComparison.OrdinalIgnoreCase))
             .OrderBy(u => u.Name)
@@ -99,16 +105,21 @@ public class CreateUserPage : ContentPage
         discard.Clicked += async (_, _) => await DiscardAsync();
 
         var form = new VerticalStackLayout { Padding = new Thickness(24, 18), Spacing = 4, HorizontalOptions = LayoutOptions.Start };
-        form.Add(new Label { Text = "Add user", FontSize = 24, FontFamily = "OpenSansSemibold" });
+        form.Add(new Label { Text = managerMode ? "Add employee" : "Add user", FontSize = 24, FontFamily = "OpenSansSemibold" });
         form.Add(new Label
         {
-            Text = "Create a login for a new employee or manager.",
+            Text = managerMode
+                ? "Create a login for a new employee. They will report to you."
+                : "Create a login for a new employee or manager.",
             FontSize = 14,
             TextColor = Colors.Gray,
             Margin = new Thickness(0, 0, 0, 10)
         });
 
-        AddField(form, "Role", new HorizontalStackLayout { Spacing = 8, Children = { _employeeOption, _managerOption } });
+        if (!managerMode)
+        {
+            AddField(form, "Role", new HorizontalStackLayout { Spacing = 8, Children = { _employeeOption, _managerOption } });
+        }
         AddField(form, "Employee code", _code);
         AddField(form, "Name", _name);
         AddField(form, "Email", _email, "Must be a @techwave.com address.");
@@ -164,7 +175,7 @@ public class CreateUserPage : ContentPage
         _isManager = isManager;
         Style(_employeeOption, !isManager);
         Style(_managerOption, isManager);
-        _managerField.IsVisible = !isManager;
+        _managerField.IsVisible = !isManager && !_managerMode;
         _create.Text = isManager ? "Create manager" : "Create employee";
 
         static void Style(Button b, bool selected)
@@ -233,9 +244,10 @@ public class CreateUserPage : ContentPage
         }
 
         int managerId;
-        if (_isManager)
+        if (_isManager || _managerMode)
         {
-            managerId = _session.EmployeeId; // managers report to the admin
+            // Managers report to the admin; a manager's new employee reports to that manager.
+            managerId = _session.EmployeeId;
         }
         else if (_manager.SelectedIndex < 0)
         {
@@ -265,9 +277,11 @@ public class CreateUserPage : ContentPage
         _create.Text = "Creating…";
         try
         {
-            var response = _isManager
-                ? await _api.CreateManagerAsync(request)
-                : await _api.CreateAdminEmployeeAsync(request);
+            var response = _managerMode
+                ? await _api.CreateEmployeeByManagerAsync(request)
+                : _isManager
+                    ? await _api.CreateManagerAsync(request)
+                    : await _api.CreateAdminEmployeeAsync(request);
 
             if (!response.Success)
             {
@@ -275,8 +289,33 @@ public class CreateUserPage : ContentPage
                 return;
             }
 
+            // Saved: go back to the table first, then refresh it with the new person.
+            var message = _managerMode
+                ? $"{request.Name} was added to your team."
+                : $"{request.Name} was added as {(_isManager ? "a manager" : "an employee")}.";
             await Navigation.PopAsync();
-            await _onCreated($"{request.Name} was added as {(_isManager ? "a manager" : "an employee")}.");
+            try
+            {
+                await _onCreated(message);
+            }
+            catch (Exception ex)
+            {
+                // The user was created; only the table refresh failed. Don't crash.
+                CrashLog.Report(ex);
+            }
+
+            // Clear confirmation, shown over the refreshed table.
+            var what = _isManager ? "Manager" : "Employee";
+            if (Shell.Current?.CurrentPage is Page tablePage)
+            {
+                await tablePage.DisplayAlertAsync($"{what} created successfully",
+                    $"{request.Name} can now sign in with {request.Email}.", "OK");
+            }
+        }
+        catch (Exception ex)
+        {
+            ShowError("Something went wrong. Please try again.");
+            CrashLog.Report(ex);
         }
         finally
         {

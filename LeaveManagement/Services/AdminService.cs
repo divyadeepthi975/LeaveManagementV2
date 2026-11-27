@@ -369,6 +369,19 @@ namespace LeaveManagement.Services
 
             employee.IsActive = dto.IsActive;
 
+            // Deactivating a manager releases their team: the employees wait for the admin to
+            // assign a new manager, and reactivating this manager later does NOT give them back.
+            if (!dto.IsActive && loginUser.role.Equals("Manager", StringComparison.OrdinalIgnoreCase))
+            {
+                var team = await _db.Employees
+                    .Where(e => e.ManagerId == employeeId)
+                    .ToListAsync();
+                foreach (var member in team)
+                {
+                    member.ManagerId = null;
+                }
+            }
+
             await _db.SaveChangesAsync();
 
             return true;
@@ -387,7 +400,8 @@ namespace LeaveManagement.Services
                     Role = employee.loginuser!.role,
                     IsActive = employee.IsActive,
                     ManagerId = employee.ManagerId,
-                    ManagerName = employee.Manager != null ? employee.Manager.Name : null
+                    ManagerName = employee.Manager != null ? employee.Manager.Name : null,
+                    ManagerIsActive = employee.Manager != null ? employee.Manager.IsActive : (bool?)null
                 })
                 .ToListAsync();
 
@@ -419,6 +433,7 @@ public async Task<EmployeewithIDDTO?> GetEmployeeByIdAsync(
                 IsActive = employee.IsActive,
                 ManagerId = employee.ManagerId,
                 ManagerName = employee.Manager?.Name,
+                ManagerIsActive = employee.Manager?.IsActive,
                 role = employee.loginuser!.role
             };
         }

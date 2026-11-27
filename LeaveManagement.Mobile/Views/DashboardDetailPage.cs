@@ -1,5 +1,6 @@
 using LeaveManagement.Mobile.Models;
 using LeaveManagement.Mobile.Services;
+using LeaveManagement.Mobile.Views.Controls;
 
 namespace LeaveManagement.Mobile.Views;
 
@@ -7,7 +8,7 @@ namespace LeaveManagement.Mobile.Views;
 /// Opens when a Home-page card is tapped and lists the people or leave requests
 /// behind that card's number. Back arrow returns to Home.
 /// </summary>
-public class DashboardDetailPage : ContentPage
+public class DashboardDetailPage : ContentPage, IRefreshable
 {
     private readonly ApiService _api;
     private readonly string _cardKey;
@@ -15,7 +16,7 @@ public class DashboardDetailPage : ContentPage
 
     private readonly Label _heading;
     private readonly Label _status;
-    private readonly Entry _search;
+    private readonly SearchFilterBar _filterBar = new("Search…", "Search by name, code, department, leave type or reason");
     private readonly VerticalStackLayout _list;
     private List<DashboardDetailDto> _rows = new();
 
@@ -27,27 +28,14 @@ public class DashboardDetailPage : ContentPage
         _api = App.Services.GetRequiredService<ApiService>();
         _cardKey = cardKey;
         _accent = Color.FromArgb(accentHex);
-        Shell.SetTabBarIsVisible(this, false);
+        // The top row stays visible so the global refresh + profile buttons are available here too.
 
         _heading = new Label { Text = caption, FontSize = 24, FontFamily = "OpenSansSemibold" };
         _status = new Label { TextColor = Colors.Gray, FontSize = 14 };
-        _search = new Entry
-        {
-            Placeholder = "Search by name, code, department…",
-            FontSize = 15,
-            HeightRequest = 44,
-            IsVisible = false,
-            Margin = new Thickness(0, 4, 0, 4)
-        };
-        _search.TextChanged += (_, _) => Render();
+        _filterBar.IsVisible = false;
+        _filterBar.Changed += (_, _) => Render();
+
         _list = new VerticalStackLayout { Spacing = 10 };
-
-        var refresh = new Controls.RefreshIconButton();
-        refresh.Clicked += async (_, _) => await LoadAsync();
-
-        var header = new Grid { ColumnDefinitions = { new ColumnDefinition(GridLength.Star), new ColumnDefinition(GridLength.Auto) } };
-        header.Add(_heading, 0);
-        header.Add(refresh, 1);
 
         Content = new ScrollView
         {
@@ -57,7 +45,7 @@ public class DashboardDetailPage : ContentPage
                 Spacing = 8,
                 MaximumWidthRequest = 900,
                 HorizontalOptions = LayoutOptions.Start,
-                Children = { header, _status, _search, _list }
+                Children = { _heading, _filterBar, _status, _list }
             }
         };
     }
@@ -70,6 +58,9 @@ public class DashboardDetailPage : ContentPage
             await LoadAsync();
         }
     }
+
+    /// <summary>Called by the global refresh button in the top nav bar.</summary>
+    public Task RefreshAsync() => LoadAsync();
 
     private async Task LoadAsync()
     {
@@ -86,21 +77,52 @@ public class DashboardDetailPage : ContentPage
         }
 
         _rows = result.Value ?? new();
-        _search.IsVisible = _rows.Count > 5; // only worth searching longer lists
+        BuildFilters();
+        _filterBar.IsVisible = _rows.Count > 0;
         Render();
     }
+
+    /// <summary>
+    /// Builds only the dropdowns that make sense for this list: people get
+    /// Department / Role / Status, leave requests get Leave type / Status.
+    /// A dropdown is skipped when every row has the same value.
+    /// </summary>
+    private void BuildFilters()
+    {
+        // HideWhenSingle: no point offering a dropdown where every row has the same value.
+        if (_rows.Any(r => r.Kind == "Leave"))
+        {
+            // "On leave today" is already one day, so a date filter there makes no sense.
+            if (_cardKey != "on-leave-today")
+            {
+                _filterBar.EnableDateFilter("Any dates", includeFuture: true, tooltip: "Show leave that falls in these dates");
+            }
+            _filterBar.SetFilters(
+                new FilterSpec("type", "All leave types", _rows.Select(r => r.Category), HideWhenSingle: true),
+                new FilterSpec("status", "All statuses", _rows.Select(r => r.Status ?? r.Badge), HideWhenSingle: true));
+        }
+        else
+        {
+            // Joining-date filter only when the API sends the dates.
+            if (_rows.Any(r => r.FromDate is not null))
+            {
+                _filterBar.EnableDateFilter("Joined any time", includeFuture: false, tooltip: "Filter by joining date");
+            }
+            _filterBar.SetFilters(
+                new FilterSpec("department", "All departments", _rows.Select(r => r.Category), HideWhenSingle: true),
+                new FilterSpec("role", "All roles", _rows.Select(r => r.Role), HideWhenSingle: true),
+                new FilterSpec("status", "All statuses", _rows.Select(r => r.Status), HideWhenSingle: true));
+        }
+    }
+
+    private bool MatchesFilters(DashboardDetailDto r) =>
+        (r.FromDate is not { } start || _filterBar.MatchesDates(start, r.ToDate)) &&
+        _filterBar.Matches("type", r.Category) && _filterBar.Matches("department", r.Category) &&
+        _filterBar.Matches("role", r.Role) && _filterBar.Matches("status", r.Status ?? r.Badge);
 
     private void Render()
     {
         _list.Clear();
-
-        var term = _search.Text?.Trim() ?? string.Empty;
-        var visible = string.IsNullOrEmpty(term)
-            ? _rows
-            : _rows.Where(r =>
-                r.Title.Contains(term, StringComparison.OrdinalIgnoreCase) ||
-                r.Subtitle.Contains(term, StringComparison.OrdinalIgnoreCase) ||
-                (r.Detail?.Contains(term, StringComparison.OrdinalIgnoreCase) ?? false)).ToList();
 
         if (_rows.Count == 0)
         {
@@ -108,9 +130,29 @@ public class DashboardDetailPage : ContentPage
             return;
         }
 
+        var visible = _rows
+            .Where(r => _filterBar.MatchesSearch(r.Title, r.Subtitle, r.Detail))
+            .Where(MatchesFilters)
+            .ToList();
+
+        var isLeave = _rows.Any(r => r.Kind == "Leave");
+        var isUser = _rows.Any(r => r.Kind == "User");
+        var singular = isLeave ? "leave request" : isUser ? "person" : "item";
+        var plural = isLeave ? "leave requests" : isUser ? "people" : "items";
         _status.Text = visible.Count == _rows.Count
-            ? $"{_rows.Count} {(_rows.Count == 1 ? "item" : "items")}"
-            : $"Showing {visible.Count} of {_rows.Count}";
+            ? $"{_rows.Count} {(_rows.Count == 1 ? singular : plural)}"
+            : $"Showing {visible.Count} of {_rows.Count} {plural}";
+
+        if (visible.Count == 0)
+        {
+            _list.Add(new Label
+            {
+                Text = "No results match your search or filters.",
+                TextColor = Colors.Gray,
+                Padding = new Thickness(4, 10)
+            });
+            return;
+        }
 
         foreach (var row in visible)
         {
@@ -161,7 +203,7 @@ public class DashboardDetailPage : ContentPage
         var color = Color.FromArgb(badge.ToLowerInvariant() switch
         {
             "active" or "approved" => "#34C38F",
-            "inactive" => "#8A8F98",
+            "inactive" or "withdrawn" => "#8A8F98",
             "pending" => "#F5A524",
             "rejected" => "#F46A6A",
             "manager" => "#7C6BEA",

@@ -3,8 +3,11 @@ using LeaveManagement.Mobile.Services;
 
 namespace LeaveManagement.Mobile.Views;
 
-public class PlaceholderPage : ContentPage
+public class PlaceholderPage : ContentPage, IRefreshable
 {
+    /// <summary>Called by the global refresh button in the top nav bar.</summary>
+    public Task RefreshAsync() => LoadAsync();
+
     private sealed record InputDraft(string ControlType, object? Value, bool CanRestore);
 
     private static readonly Dictionary<string, List<InputDraft>> DraftsByScreen = new();
@@ -24,16 +27,6 @@ public class PlaceholderPage : ContentPage
         _screen = title;
         Title = title;
 
-        var refresh = new Button { Text = "Refresh" };
-        refresh.Clicked += async (_, _) => await LoadAsync();
-
-        var signOut = new Button { Text = "Sign out" };
-        signOut.Clicked += (_, _) =>
-        {
-            _session.Clear();
-            App.GoToLogin();
-        };
-
         _status = new Label();
         _body = new VerticalStackLayout { Spacing = 8 };
 
@@ -46,8 +39,6 @@ public class PlaceholderPage : ContentPage
                 Children =
                 {
                     new Label { Text = title, FontSize = 24, FontFamily = "OpenSansSemibold" },
-                    new Label { Text = $"Signed in as {_session.Username} ({_session.Role})" },
-                    new HorizontalStackLayout { Spacing = 8, Children = { refresh, signOut } },
                     _status,
                     _body
                 }

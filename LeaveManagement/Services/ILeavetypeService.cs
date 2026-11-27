@@ -8,7 +8,6 @@ namespace LeaveManagement.Services
         Task<Leavetype> AddAsync(LeavetypeDTO leavetype);
 
         Task<string> DeleteAsync(int id);
-
         Task<IEnumerable<Leavetype>> GetAllLeavetypeAsync();
 
         Task<Leavetype?> GetLeavetypeAsync(int id);

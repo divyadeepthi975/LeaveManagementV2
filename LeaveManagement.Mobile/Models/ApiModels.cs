@@ -28,7 +28,22 @@ public class EmployeeDto
     public bool IsActive { get; set; }
     public int? ManagerId { get; set; }
     public string? ManagerName { get; set; }
+
+    /// <summary>False when the assigned manager has been deactivated; null when there is no manager.</summary>
+    public bool? ManagerIsActive { get; set; }
     public string Role { get; set; } = string.Empty;
+
+    /// <summary>An employee whose manager was deactivated (or never set) and who waits for the admin to assign one.</summary>
+    public bool NeedsManager =>
+        Role.Equals("Employee", StringComparison.OrdinalIgnoreCase) &&
+        (ManagerId is null || ManagerIsActive == false);
+}
+
+/// <summary>An employee's team: their active manager (null if inactive/unassigned) and active teammates.</summary>
+public class MyTeamDto
+{
+    public EmployeeDto? Manager { get; set; }
+    public List<EmployeeDto> Members { get; set; } = new();
 }
 
 /// <summary>One row in the list behind a dashboard card.</summary>
@@ -39,6 +54,12 @@ public class DashboardDetailDto
     public string Subtitle { get; set; } = string.Empty;
     public string? Detail { get; set; }
     public string? Badge { get; set; }
+    public string Kind { get; set; } = string.Empty;   // "User" or "Leave"
+    public string? Category { get; set; }              // department / leave type
+    public string? Role { get; set; }
+    public string? Status { get; set; }
+    public DateTime? FromDate { get; set; }            // leave start / joining date
+    public DateTime? ToDate { get; set; }              // leave end (null for people)
 }
 
 public class CreateUserRequest

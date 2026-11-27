@@ -17,6 +17,17 @@ public static class RoleShellFactory
             : session.Username.Trim()[..1].ToUpperInvariant();
     }
 
+    /// <summary>Switches to another tab by its title (e.g. "Users", "My Leaves").</summary>
+    public static void GoToTab(string title)
+    {
+        var tabBar = Shell.Current?.CurrentItem;
+        var target = tabBar?.Items.FirstOrDefault(s => s.Title == title || s.CurrentItem?.Title == title);
+        if (tabBar is not null && target is not null)
+        {
+            tabBar.CurrentItem = target;
+        }
+    }
+
     /// <summary>Reloads whichever tab page the user is currently looking at.</summary>
     private static Task RefreshCurrentPageAsync() =>
         Shell.Current?.CurrentPage is IRefreshable page ? page.RefreshAsync() : Task.CompletedTask;
@@ -67,8 +78,8 @@ public static class RoleShellFactory
         var tabs = role.ToLowerInvariant() switch
         {
             "admin" => new[] { "Home", "Users", "Leave Types" },
-            "manager" => new[] { "Home", "Employees", "Approvals", "Leave Types" },
-            _ => new[] { "Leave Balance", "Apply Leave", "My Leaves", "Leave Types" }
+            "manager" => new[] { "Home", "Employees", "Leave Requests", "Leave Types" },
+            _ => new[] { "Home", "Leave Balance", "Apply Leave", "My Leaves", "My Team" }
         };
 
         var tabBar = new TabBar();
@@ -78,10 +89,12 @@ public static class RoleShellFactory
             {
                 "Leave Types" => (Page)new LeaveTypesPage(),
                 "Leave Balance" => new LeaveBalancePage(),
-                "Home" => new DashboardPage(),
+                // Employees get their own Home (manager + their leave); managers/admins get the stats dashboard.
+                "Home" => role.Equals("Employee", StringComparison.OrdinalIgnoreCase) ? new EmployeeHomePage() : new DashboardPage(),
                 "Apply Leave" => new ApplyLeavePage(),
                 "My Leaves" => new MyLeavesPage(),
-                "Approvals" => new ApprovalsPage(),
+                "My Team" => new MyTeamPage(),
+                "Leave Requests" => new ApprovalsPage(),
                 "Employees" => new EmployeesPage(),
                 "Users" => new UsersPage(),
                 "Leaves" => new LeavesPage(),

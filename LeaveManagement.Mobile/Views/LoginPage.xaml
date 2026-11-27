@@ -45,6 +45,12 @@
                                IsPassword="True"
                                ReturnType="Done"
                                ReturnCommand="{Binding LoginCommand}" />
+                        <!-- Link only for now; no reset flow yet. -->
+                        <Label Text="Forgot password?"
+                               FontSize="13"
+                               HorizontalOptions="End"
+                               Margin="0,2,0,0"
+                               TextColor="{AppThemeBinding Light=#512BD4, Dark=#B9AEE8}" />
                     </VerticalStackLayout>
 
                     <Label Text="{Binding ErrorMessage}"

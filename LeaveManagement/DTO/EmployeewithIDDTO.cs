@@ -17,6 +17,8 @@ namespace LeaveManagement.DTO
         public bool IsActive { get; set; }
         public int? ManagerId { get; set; }
         public string? ManagerName { get; set; }
+        // False when the assigned manager has been deactivated; null when there is no manager.
+        public bool? ManagerIsActive { get; set; }
         public string role { get; set; }
     }
 }

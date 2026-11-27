@@ -7,7 +7,7 @@
         <VerticalStackLayout Padding="18" Spacing="10">
             <Label Text="Apply Leave" FontSize="24" FontFamily="OpenSansSemibold" />
             <Label x:Name="StatusLabel" />
-            <VerticalStackLayout x:Name="ApplyLeaveContent" Spacing="8" />
+            <VerticalStackLayout x:Name="ApplyLeaveContent" Spacing="4" HorizontalOptions="Start" />
         </VerticalStackLayout>
     </ScrollView>
 </ContentPage>

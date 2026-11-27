@@ -80,6 +80,9 @@ public class ApiService
     public Task<ApiResult<EmployeeDto>> GetMyDetailsAsync() =>
         SendAsync<EmployeeDto>(HttpMethod.Get, "api/employee/me");
 
+    public Task<ApiResult<MyTeamDto>> GetMyTeamAsync() =>
+        SendAsync<MyTeamDto>(HttpMethod.Get, "api/employee/myteam");
+
     public Task<ApiResult<List<LeaveTypeDto>>> GetLeaveTypesAsync() =>
         SendAsync<List<LeaveTypeDto>>(HttpMethod.Get, "api/leavetypes/getall");
 
@@ -92,11 +95,17 @@ public class ApiService
     public Task<ApiResult<LeaveRequestDto>> ApplyLeaveAsync(ApplyLeaveRequest request) =>
         SendAsync<LeaveRequestDto>(HttpMethod.Post, "api/leaves", request);
 
-    public Task<ApiResult<LeaveRequestDto>> ApproveLeaveAsync(LeaveActionRequest request) =>
-        SendAsync<LeaveRequestDto>(HttpMethod.Put, $"api/leaves/{request.Id}/approve", request);
+    // The API answers approve/reject with a plain sentence ("Your Leave is approved"), not JSON,
+    // so only the success status is used.
+    public Task<ApiResult> ApproveLeaveAsync(LeaveActionRequest request) =>
+        SendNoContentAsync(HttpMethod.Put, $"api/leaves/{request.Id}/approve", request);
 
-    public Task<ApiResult<LeaveRequestDto>> RejectLeaveAsync(LeaveActionRequest request) =>
-        SendAsync<LeaveRequestDto>(HttpMethod.Put, $"api/leaves/{request.Id}/reject", request);
+    public Task<ApiResult> RejectLeaveAsync(LeaveActionRequest request) =>
+        SendNoContentAsync(HttpMethod.Put, $"api/leaves/{request.Id}/reject", request);
+
+    /// <summary>Employee withdraws their own pending (or approved, not yet started) request.</summary>
+    public Task<ApiResult> WithdrawLeaveAsync(int leaveRequestId) =>
+        SendNoContentAsync(HttpMethod.Put, $"api/leaves/{leaveRequestId}/withdraw");
 
     public Task<ApiResult<List<EmployeeDto>>> GetAllUsersAsync() =>
         SendAsync<List<EmployeeDto>>(HttpMethod.Get, "api/admin/users");
@@ -204,8 +213,19 @@ public class ApiService
     private static async Task<string> ReadErrorAsync(HttpResponseMessage response)
     {
         var body = await response.Content.ReadAsStringAsync();
-        return string.IsNullOrWhiteSpace(body)
-            ? $"Request failed: {(int)response.StatusCode} {response.ReasonPhrase}"
-            : body;
+        if (!string.IsNullOrWhiteSpace(body))
+        {
+            return body;
+        }
+
+        // No message from the server: explain the common cases in plain words.
+        return (int)response.StatusCode switch
+        {
+            401 => "Your session has expired. Please sign out and sign in again.",
+            403 => "You don't have permission to do this.",
+            404 => "The server doesn't support this action yet. Please make sure the API is restarted with the latest version.",
+            >= 500 => "The server ran into a problem. Please try again in a moment.",
+            _ => $"Request failed: {(int)response.StatusCode} {response.ReasonPhrase}"
+        };
     }
 }

@@ -249,6 +249,60 @@ namespace LeaveManagement.Services
                 .ToListAsync();
         }
 
+        // GET MY TEAM (employee): active manager + other active employees under the same manager
+        public async Task<MyTeamDTO> GetMyTeamAsync(int employeeId)
+        {
+            var managerId = await _db.Employees
+                .Where(e => e.EmployeeId == employeeId)
+                .Select(e => e.ManagerId)
+                .FirstOrDefaultAsync();
+
+            var team = new MyTeamDTO();
+            if (managerId is null)
+            {
+                return team; // waiting for the admin to assign a manager
+            }
+
+            team.Manager = await _db.Employees
+                .Where(e => e.EmployeeId == managerId && e.IsActive)
+                .Select(e => new EmployeewithIDDTO
+                {
+                    EmployeeId = e.EmployeeId,
+                    EmployeeCode = e.EmployeeCode,
+                    Name = e.Name,
+                    Email = e.Email,
+                    Department = e.Department,
+                    JoiningDate = e.JoiningDate,
+                    IsActive = e.IsActive,
+                    role = e.loginuser!.role
+                })
+                .FirstOrDefaultAsync();
+            if (team.Manager is null)
+            {
+                return team; // manager deactivated: no team until reassigned
+            }
+
+            team.Members = await _db.Employees
+                .Where(e => e.ManagerId == managerId && e.IsActive && e.EmployeeId != employeeId &&
+                            e.loginuser!.role == "Employee")
+                .OrderBy(e => e.Name)
+                .Select(e => new EmployeewithIDDTO
+                {
+                    EmployeeId = e.EmployeeId,
+                    EmployeeCode = e.EmployeeCode,
+                    Name = e.Name,
+                    Email = e.Email,
+                    Department = e.Department,
+                    JoiningDate = e.JoiningDate,
+                    IsActive = e.IsActive,
+                    ManagerId = e.ManagerId,
+                    ManagerName = team.Manager.Name,
+                    role = e.loginuser!.role
+                })
+                .ToListAsync();
+            return team;
+        }
+
         // GET EMPLOYEE BY ID
         public async Task<EmployeewithIDDTO?> GetByIdAsync(int id)
         {
@@ -265,6 +319,7 @@ namespace LeaveManagement.Services
                     IsActive = e.IsActive,
                     ManagerId = e.ManagerId,
                     ManagerName = e.Manager != null ? e.Manager.Name : null,
+                    ManagerIsActive = e.Manager != null ? e.Manager.IsActive : (bool?)null,
                     role = e.loginuser!.role
                 })
                 .FirstOrDefaultAsync();

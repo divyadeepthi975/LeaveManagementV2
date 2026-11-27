@@ -94,17 +94,9 @@ public partial class ProfilePage : ContentPage
             VerticalOptions = LayoutOptions.Center,
             Children =
             {
+                // Just name and role here; department, email etc. are in the details card below.
                 new Label { Text = me.Name, FontSize = 30, FontFamily = "OpenSansSemibold", TextColor = ValueText },
-                new HorizontalStackLayout
-                {
-                    Spacing = 10,
-                    Children =
-                    {
-                        RoleBadge(me.Role),
-                        new Label { Text = me.Department, FontSize = 16, TextColor = Muted, VerticalOptions = LayoutOptions.Center }
-                    }
-                },
-                new Label { Text = me.Email, FontSize = 16, TextColor = Muted }
+                RoleBadge(me.Role)
             }
         };
 
@@ -160,7 +152,8 @@ public partial class ProfilePage : ContentPage
     /// <summary>Details card: two-column grid of label / value pairs.</summary>
     private static View CreateDetailsCard(EmployeeDto me)
     {
-        var reportsTo = string.IsNullOrWhiteSpace(me.ManagerName)
+        var reportsTo = me.NeedsManager ? "Yet to be assigned"
+            : string.IsNullOrWhiteSpace(me.ManagerName)
             ? "—"
             : me.ManagerId is int id ? $"{me.ManagerName} (ID {id})" : me.ManagerName;
 

@@ -137,6 +137,5 @@ namespace LeaveManagement.Controllers
                 await _leavetypeService.DeleteAsync(id);
 
             return Ok(result);
-        }
-    }
+        }    }
 }

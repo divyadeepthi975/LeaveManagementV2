@@ -195,6 +195,9 @@ using (var scope = app.Services.CreateScope())
         db,
         builder.Configuration,
         app.Logger);
+
+    // Older decisions stored the manager's email; show their name everywhere instead.
+    await LeaveService.ReplaceApproverEmailsWithNamesAsync(db);
 }
 
 

@@ -17,6 +17,13 @@ namespace LeaveManagement.Mobile.WinUI
         public App()
         {
             this.InitializeComponent();
+
+            // Safety net: an unexpected UI error is logged and shown instead of closing the app.
+            UnhandledException += (_, e) =>
+            {
+                e.Handled = true;
+                LeaveManagement.Mobile.CrashLog.Report(e.Exception);
+            };
         }
 
         protected override MauiApp CreateMauiApp() => MauiProgram.CreateMauiApp();

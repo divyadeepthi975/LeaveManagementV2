@@ -87,6 +87,19 @@ namespace LeaveManagement.Controllers
         }
 
 
+        // EMPLOYEE: their manager and teammates
+        [Authorize(Roles = "Employee")]
+        [HttpGet("myteam")]
+        public async Task<IActionResult> GetMyTeam()
+        {
+            if (!int.TryParse(User.FindFirst(ClaimTypes.NameIdentifier)?.Value, out int employeeId))
+            {
+                return Unauthorized("Invalid employee information.");
+            }
+
+            return Ok(await _employeeService.GetMyTeamAsync(employeeId));
+        }
+
         // EMPLOYEE ONLY
         [Authorize(Roles = "Employee,Manager,Admin")]
         [HttpGet("me")]

@@ -55,7 +55,7 @@ public class EmployeeFormPage : ContentPage
         _name = CreateEntry(employee.Name, "Full name");
         _email = CreateEntry(employee.Email, "name@company.com", Keyboard.Email);
         _department = CreateEntry(employee.Department, "e.g. Digital");
-        _managerId = CreateEntry(employee.ManagerId?.ToString() ?? string.Empty, "Manager's employee ID", Keyboard.Numeric);
+        _managerId = CreateEntry(OriginalManagerIdText, "Manager's employee ID", Keyboard.Numeric);
         _joiningDate = new DatePicker
         {
             Date = employee.JoiningDate == default ? DateTime.Today : employee.JoiningDate,
@@ -113,7 +113,9 @@ public class EmployeeFormPage : ContentPage
         }
         else if (options.ShowManager)
         {
-            var manager = string.IsNullOrWhiteSpace(employee.ManagerName)
+            // Deactivated manager: leave the value empty.
+            var manager = employee.NeedsManager ? string.Empty
+                : string.IsNullOrWhiteSpace(employee.ManagerName)
                 ? (employee.ManagerId?.ToString() ?? "Not assigned")
                 : $"{employee.ManagerName} (ID {employee.ManagerId})";
             AddField(form, "Manager", new Label { Text = manager, FontSize = InputFontSize, Margin = new Thickness(0, 3, 0, 0) }
@@ -140,6 +142,10 @@ public class EmployeeFormPage : ContentPage
 
         Content = new ScrollView { Content = form };
     }
+
+    /// <summary>Starting Manager ID text; empty when the current manager is deactivated.</summary>
+    private string OriginalManagerIdText =>
+        _original.NeedsManager ? string.Empty : _original.ManagerId?.ToString() ?? string.Empty;
 
     private const double MaxFormWidth = 620;
     private const double InputHeight = 42;
@@ -174,7 +180,7 @@ public class EmployeeFormPage : ContentPage
             || Norm(_name.Text) != Norm(_original.Name)
             || Norm(_email.Text) != Norm(_original.Email)
             || Norm(_department.Text) != Norm(_original.Department)
-            || Norm(_managerId.Text) != (_original.ManagerId?.ToString() ?? string.Empty)
+            || Norm(_managerId.Text) != OriginalManagerIdText
             || (_joiningDate.Date ?? DateTime.Today).Date != originalDate.Date;
     }
 

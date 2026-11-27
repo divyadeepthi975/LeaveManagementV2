@@ -13,6 +13,7 @@ public static class MauiProgram
 {
     public static MauiApp CreateMauiApp()
     {
+        CrashLog.Initialize();
         var builder = MauiApp.CreateBuilder();
 #if MAUI_DEVFLOW
         builder.AddMauiDevFlowAgent();

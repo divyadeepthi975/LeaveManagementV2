@@ -8,6 +8,7 @@ public interface IEmployeeService
     Task<string> DeleteAsync(int id);
 
     Task<List<EmployeewithIDDTO>> GetEmployeesByManagerAsync(int managerId);
+    Task<MyTeamDTO> GetMyTeamAsync(int employeeId);
 
     Task<EmployeewithIDDTO?> GetByIdAsync(int id);
 

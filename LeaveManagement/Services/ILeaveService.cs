@@ -25,5 +25,11 @@ namespace LeaveManagement.Services
         Task<string?> ApproveLeaveAsync(LeaveActionDTO leave, int managerId);
 
         Task<string?> RejectLeaveAsync(LeaveActionDTO leave, int managerId);
+
+        /// <summary>
+        /// Employee withdraws their own request: pending ones, or approved ones that haven't started
+        /// (the days go back to their balance). Returns null when the request doesn't exist.
+        /// </summary>
+        Task<string?> WithdrawLeaveAsync(int leaveRequestId, int employeeId);
     }
 }

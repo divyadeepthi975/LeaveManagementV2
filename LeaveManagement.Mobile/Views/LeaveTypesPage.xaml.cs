@@ -13,8 +13,8 @@ public partial class LeaveTypesPage : ContentPage, IRefreshable
 {
     private readonly SessionService _session;
     private readonly ApiService _api;
-    private string _search = string.Empty;
-    private string _statusFilter = AllOption;
+    private readonly Controls.SearchFilterBar _filterBar = new("Search leave types…");
+    private Action? _fill;
     private bool _hasLoaded;
 
     private bool IsAdmin => _session.Role.Equals("Admin", StringComparison.OrdinalIgnoreCase);
@@ -24,6 +24,8 @@ public partial class LeaveTypesPage : ContentPage, IRefreshable
         InitializeComponent();
         _session = App.Services.GetRequiredService<SessionService>();
         _api = App.Services.GetRequiredService<ApiService>();
+        _filterBar.Changed += (_, _) => _fill?.Invoke();
+        _filterBar.PlaceAbove(LeaveTypesContent); // placed once; reloads only rebuild the table
 
         // Only show the status line when it has something to say.
         StatusLabel.PropertyChanged += (_, e) =>
@@ -76,52 +78,9 @@ public partial class LeaveTypesPage : ContentPage, IRefreshable
         var widths = columns.Select(c => c.Width).ToArray();
         var tableWidth = widths.Sum() + 2; // + border
 
-        // ---- Toolbar: search (left), funnel + status filter (right) ----
-        var search = new Entry
-        {
-            Placeholder = "Search leave types…",
-            Text = _search,
-            FontSize = 14,
-            BackgroundColor = Colors.Transparent,
-            VerticalOptions = LayoutOptions.Center
-        };
-        var searchBox = ToolbarBox(Icon("", "🔍"), search);
-        searchBox.WidthRequest = 300;
-
-        var statusFilter = CreateFilter(new[] { "All statuses", "Active", "Inactive" }, _statusFilter);
-        var clear = new Button
-        {
-            Text = "Clear",
-            FontSize = 13,
-            HeightRequest = ToolbarHeight,
-            Padding = new Thickness(12, 0),
-            BackgroundColor = Colors.Transparent,
-            TextColor = Color.FromArgb("#B9AEE8"),
-            BorderWidth = 0,
-            VerticalOptions = LayoutOptions.Center
-        };
-        ToolTipProperties.SetText(clear, "Clear search and filters");
-
-        var filterIcon = Icon("", "⏷");
-        ToolTipProperties.SetText(filterIcon, "Filters");
-
-        var toolbar = new Grid
-        {
-            WidthRequest = tableWidth,
-            ColumnSpacing = 16,
-            Margin = new Thickness(0, 4, 0, 4),
-            HorizontalOptions = LayoutOptions.Start,
-            ColumnDefinitions = { new ColumnDefinition(GridLength.Auto), new ColumnDefinition(GridLength.Star) }
-        };
-        toolbar.Add(searchBox, 0);
-        toolbar.Add(new HorizontalStackLayout
-        {
-            Spacing = 10,
-            HorizontalOptions = LayoutOptions.End,
-            VerticalOptions = LayoutOptions.Center,
-            Children = { filterIcon, statusFilter, clear }
-        }, 1);
-        LeaveTypesContent.Add(new ScrollView { Orientation = ScrollOrientation.Horizontal, Content = toolbar });
+        // ---- Shared search + filter bar, same width as the table ----
+        _filterBar.SetFilters(new Controls.FilterSpec("status", "All statuses", new[] { "Active", "Inactive" }, Sort: false));
+        _filterBar.WidthRequest = tableWidth;
 
         // ---- Table ----
         var table = new VerticalStackLayout { Spacing = 0 };
@@ -139,10 +98,9 @@ public partial class LeaveTypesPage : ContentPage, IRefreshable
             }
             table.Add(header);
 
-            var term = _search.Trim();
             var visible = leaveTypes
-                .Where(t => term.Length == 0 || t.Leavetypename.Contains(term, StringComparison.OrdinalIgnoreCase))
-                .Where(t => _statusFilter == AllOption || t.IsActive == (_statusFilter == "Active"))
+                .Where(t => _filterBar.MatchesSearch(t.Leavetypename))
+                .Where(t => _filterBar.Matches("status", t.IsActive ? "Active" : "Inactive"))
                 .OrderByDescending(t => t.IsActive)
                 .ThenBy(t => t.Leavetypename)
                 .ToList();
@@ -165,21 +123,9 @@ public partial class LeaveTypesPage : ContentPage, IRefreshable
                     Padding = new Thickness(10, 14)
                 });
             }
-
-            clear.IsVisible = _statusFilter != AllOption || _search.Length > 0;
         }
 
-        search.TextChanged += (_, e) => { _search = e.NewTextValue ?? string.Empty; Fill(); };
-        statusFilter.SelectedIndexChanged += (_, _) => { _statusFilter = FilterValue(statusFilter); Fill(); };
-        clear.Clicked += (_, _) =>
-        {
-            _statusFilter = AllOption;
-            _search = string.Empty;
-            search.Text = string.Empty;
-            statusFilter.SelectedIndex = 0;
-            Fill();
-        };
-
+        _fill = Fill;
         Fill();
 
         // Above the table: count (left), "+" at the table's top-right corner (admin only).

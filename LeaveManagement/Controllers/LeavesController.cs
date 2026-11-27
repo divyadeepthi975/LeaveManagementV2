@@ -367,5 +367,42 @@ namespace LeaveManagement.Controllers
                 return BadRequest(ex.Message);
             }
         }
+
+
+        // PUT: api/Leaves/{id}/withdraw
+        // Employee withdraws their own pending request, or approved leave that hasn't started yet
+        [Authorize(Roles = "Employee")]
+        [HttpPut("{id}/withdraw")]
+        public async Task<IActionResult> Withdraw(int id)
+        {
+            var userId =
+                User.FindFirst(ClaimTypes.NameIdentifier)?.Value;
+
+            if (userId == null)
+            {
+                return Unauthorized("You are not authenticated.");
+            }
+
+            if (!int.TryParse(userId, out int employeeId))
+            {
+                return Unauthorized("Invalid employee information.");
+            }
+
+            try
+            {
+                var result = await _leaveService.WithdrawLeaveAsync(id, employeeId);
+
+                if (result == null)
+                {
+                    return NotFound($"Leave request with ID {id} not found.");
+                }
+
+                return Ok(result);
+            }
+            catch (ArgumentException ex)
+            {
+                return BadRequest(ex.Message);
+            }
+        }
     }
 }
