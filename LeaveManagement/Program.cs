@@ -6,11 +6,13 @@ using LeaveManagement.Services;
 
 using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.AspNetCore.Identity;
+using Microsoft.AspNetCore.RateLimiting;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.IdentityModel.Tokens;
 using Microsoft.OpenApi.Models;
 
 using System.Text;
+using System.Threading.RateLimiting;
 
 Env.Load();
 
@@ -62,6 +64,26 @@ builder.Services.AddScoped<LeaveBalanceService>();
 builder.Services.AddScoped<ILoginService, LoginService>();
 builder.Services.AddScoped<IAdminService, AdminService>();
 builder.Services.AddScoped<PasswordHasher<Loginusers>>();
+builder.Services.AddScoped<IPasswordRequestService, PasswordRequestService>();
+
+
+// =====================================================
+// RATE LIMITING (forgot password)
+// =====================================================
+
+builder.Services.AddRateLimiter(options =>
+{
+    options.RejectionStatusCode = StatusCodes.Status429TooManyRequests;
+
+    options.AddPolicy("forgot-password", context =>
+        RateLimitPartition.GetFixedWindowLimiter(
+            context.Connection.RemoteIpAddress?.ToString() ?? "unknown",
+            _ => new FixedWindowRateLimiterOptions
+            {
+                PermitLimit = 5,
+                Window = TimeSpan.FromMinutes(15)
+            }));
+});
 
 
 // =====================================================
@@ -252,6 +274,8 @@ app.UseAuthentication();
 // =====================================================
 
 app.UseAuthorization();
+
+app.UseRateLimiter();
 
 
 // =====================================================

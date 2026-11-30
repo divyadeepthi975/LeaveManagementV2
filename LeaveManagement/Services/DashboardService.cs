@@ -210,6 +210,7 @@ namespace LeaveManagement.Services
                 var days = (l.todate.Date - l.fromdate.Date).Days + 1;
                 var decidedBy = string.IsNullOrWhiteSpace(l.approvedby) ? string.Empty : $" · by {l.approvedby}";
                 return new DashboardDetailDTO
+
                 {
                     Id = l.leaverequestid,
                     Title = l.Name,

@@ -19,6 +19,8 @@ namespace LeaveManagement.Data
         public DbSet<Leavebalance> Leavebalances { get; set; }
         public DbSet<Loginusers> Loginuser { get; set; }
 
+        public DbSet<PasswordRequest> PasswordRequests { get; set; }
+
         protected override void OnModelCreating(ModelBuilder modelBuilder)
         {
             modelBuilder.Entity<Employee>()
@@ -90,6 +92,18 @@ namespace LeaveManagement.Data
             modelBuilder.Entity<Loginusers>()
                 .HasIndex(l => l.role)
                 .HasFilter("[role] = 'Admin'")
+                .IsUnique();
+
+            modelBuilder.Entity<PasswordRequest>()
+                .HasOne(p => p.LoginUser)
+                .WithMany()
+                .HasForeignKey(p => p.EmployeeId)
+                .OnDelete(DeleteBehavior.Restrict);
+
+            // At most one pending forgot-password request per user
+            modelBuilder.Entity<PasswordRequest>()
+                .HasIndex(p => p.EmployeeId)
+                .HasFilter("[Status] = 'Pending'")
                 .IsUnique();
         }
     }

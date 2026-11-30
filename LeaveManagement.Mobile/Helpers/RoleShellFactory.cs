@@ -77,7 +77,7 @@ public static class RoleShellFactory
 
         var tabs = role.ToLowerInvariant() switch
         {
-            "admin" => new[] { "Home", "Users", "Leave Types" },
+            "admin" => new[] { "Home", "Users", "Leave Types", "Password Requests" },
             "manager" => new[] { "Home", "Employees", "Leave Requests", "Leave Types" },
             _ => new[] { "Home", "Leave Balance", "Apply Leave", "My Leaves", "My Team" }
         };
@@ -98,6 +98,7 @@ public static class RoleShellFactory
                 "Employees" => new EmployeesPage(),
                 "Users" => new UsersPage(),
                 "Leaves" => new LeavesPage(),
+                "Password Requests" => new PasswordRequestsPage(),
                 _ => new ContentPage { Title = title, Content = new Label { Text = "Screen not available." } }
             };
 

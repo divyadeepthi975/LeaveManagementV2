@@ -53,6 +53,35 @@ public class AuthService
         }
     }
 
+    /// <summary>Sends a forgot-password request to the admin. No sign-in needed.</summary>
+    public async Task<LoginResult> RequestPasswordResetAsync(string username)
+    {
+        try
+        {
+            var response = await _http.PostAsJsonAsync(
+                Constants.ForgotPasswordPath,
+                new ForgotPasswordRequest { Username = username });
+
+            if (response.IsSuccessStatusCode)
+                return new LoginResult(true);
+
+            return (int)response.StatusCode switch
+            {
+                400 => new LoginResult(false, "Enter a valid email address."),
+                429 => new LoginResult(false, "Too many requests from this device. Please wait a few minutes and try again."),
+                _ => new LoginResult(false, $"The request could not be sent (error {(int)response.StatusCode}). Try again.")
+            };
+        }
+        catch (HttpRequestException)
+        {
+            return new LoginResult(false, "Can't reach the server. Check that the API is running and the URL is correct.");
+        }
+        catch (TaskCanceledException)
+        {
+            return new LoginResult(false, "The server took too long to respond. Try again.");
+        }
+    }
+
     public void Logout() => _session.Clear();
 }
 
@@ -169,6 +198,26 @@ public class ApiService
     public Task<ApiResult<EmployeeDto>> UpdateAdminEmployeeAsync(int employeeId, EmployeeDto employee) =>
         SendAsync<EmployeeDto>(HttpMethod.Put, $"api/admin/employees/{employeeId}?employeeId={employeeId}", employee);
 
+    // ---------------- Passwords ----------------
+
+    /// <summary>Signed-in user changes their own password. Takes effect immediately.</summary>
+    public Task<ApiResult> ChangePasswordAsync(ChangePasswordRequest request) =>
+        SendNoContentAsync(HttpMethod.Post, "api/login/change-password", request);
+
+    /// <summary>Admin: forgot-password requests that are still waiting.</summary>
+    public Task<ApiResult<List<PasswordRequestDto>>> GetPendingPasswordRequestsAsync() =>
+        SendAsync<List<PasswordRequestDto>>(HttpMethod.Get, "api/passwordrequests?status=Pending");
+
+    /// <summary>Admin: sets the new password for the user and closes the request.</summary>
+    public Task<ApiResult> SetPasswordForRequestAsync(int requestId, string newPassword) =>
+        SendNoContentAsync(HttpMethod.Put, $"api/passwordrequests/{requestId}/approve",
+            new SetPasswordRequest { NewPassword = newPassword });
+
+    /// <summary>Admin: closes the request without changing the password.</summary>
+    public Task<ApiResult> RejectPasswordRequestAsync(int requestId, string? remarks) =>
+        SendNoContentAsync(HttpMethod.Put, $"api/passwordrequests/{requestId}/reject",
+            new RejectPasswordRequest { Remarks = remarks });
+
     private async Task<ApiResult<T>> SendAsync<T>(HttpMethod method, string path, object? body = null)
     {
         try
@@ -224,6 +273,7 @@ public class ApiService
             401 => "Your session has expired. Please sign out and sign in again.",
             403 => "You don't have permission to do this.",
             404 => "The server doesn't support this action yet. Please make sure the API is restarted with the latest version.",
+            429 => "Too many requests. Please wait a few minutes and try again.",
             >= 500 => "The server ran into a problem. Please try again in a moment.",
             _ => $"Request failed: {(int)response.StatusCode} {response.ReasonPhrase}"
         };

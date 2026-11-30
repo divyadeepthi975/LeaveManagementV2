@@ -7,7 +7,8 @@ public partial class ProfilePage : ContentPage
 {
     private readonly SessionService _session;
     private readonly ApiService _api;
-    private bool _justSaved;
+    // Shown once when the page reloads after an edit, e.g. "Profile updated."
+    private string? _savedMessage;
 
     public ProfilePage()
     {
@@ -45,8 +46,8 @@ public partial class ProfilePage : ContentPage
         }
 
         var current = result.Value;
-        StatusLabel.Text = _justSaved ? "Profile updated." : string.Empty;
-        _justSaved = false;
+        StatusLabel.Text = _savedMessage ?? string.Empty;
+        _savedMessage = null;
         RenderProfile(current);
     }
 
@@ -113,6 +114,10 @@ public partial class ProfilePage : ContentPage
         grid.Add(avatar, 0);
         grid.Add(identity, 1);
 
+        // Buttons on the right: Edit profile (employees and managers) and Change password (everyone).
+        var actions = new VerticalStackLayout { Spacing = 8, VerticalOptions = LayoutOptions.Start };
+        grid.Add(actions, 2);
+
         // Employees and managers can edit their own details; admin details are fixed.
         if (_session.Role.Equals("Employee", StringComparison.OrdinalIgnoreCase) ||
             _session.Role.Equals("Manager", StringComparison.OrdinalIgnoreCase))
@@ -139,12 +144,31 @@ public partial class ProfilePage : ContentPage
                 // The page reloads itself when it reappears; just flag the success message.
                 OnSaved = () =>
                 {
-                    _justSaved = true;
+                    _savedMessage = "Profile updated.";
                     return Task.CompletedTask;
                 }
             });
-            grid.Add(edit, 2);
+            actions.Add(edit);
         }
+
+        var changePassword = new Button
+        {
+            Text = "Change password",
+            FontSize = 14,
+            HeightRequest = 38,
+            Padding = new Thickness(16, 0),
+            BackgroundColor = Colors.Transparent,
+            TextColor = Color.FromArgb("#C9BFF5"),
+            BorderColor = Accent,
+            BorderWidth = 1
+        };
+        ToolTipProperties.SetText(changePassword, "Change your password");
+        changePassword.Clicked += async (_, _) => await ChangePasswordPage.OpenAsync(() =>
+        {
+            _savedMessage = "Password changed. Use the new password the next time you sign in.";
+            return Task.CompletedTask;
+        });
+        actions.Add(changePassword);
 
         return Card(grid, new Thickness(28, 24));
     }

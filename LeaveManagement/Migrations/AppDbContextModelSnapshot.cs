@@ -66,7 +66,7 @@ namespace LeaveManagement.Migrations
 
                     b.HasIndex("ManagerId");
 
-                    b.ToTable("Employees", (string)null);
+                    b.ToTable("Employees");
                 });
 
             modelBuilder.Entity("LeaveManagement.Models.Entities.Leavebalance", b =>
@@ -96,7 +96,7 @@ namespace LeaveManagement.Migrations
                     b.HasIndex("employeeid", "leavetypeid")
                         .IsUnique();
 
-                    b.ToTable("Leavebalances", (string)null);
+                    b.ToTable("Leavebalances");
                 });
 
             modelBuilder.Entity("LeaveManagement.Models.Entities.Leaverequest", b =>
@@ -142,7 +142,7 @@ namespace LeaveManagement.Migrations
 
                     b.HasIndex("leavetypeid");
 
-                    b.ToTable("Leaverequests", (string)null);
+                    b.ToTable("Leaverequests");
                 });
 
             modelBuilder.Entity("LeaveManagement.Models.Entities.Leavetype", b =>
@@ -169,7 +169,7 @@ namespace LeaveManagement.Migrations
                     b.HasIndex("leavetypename")
                         .IsUnique();
 
-                    b.ToTable("Leavetypes", (string)null);
+                    b.ToTable("Leavetypes");
                 });
 
             modelBuilder.Entity("LeaveManagement.Models.Entities.Loginusers", b =>
@@ -202,7 +202,45 @@ namespace LeaveManagement.Migrations
                     b.HasIndex("username")
                         .IsUnique();
 
-                    b.ToTable("Loginuser", (string)null);
+                    b.ToTable("Loginuser");
+                });
+
+            modelBuilder.Entity("LeaveManagement.Models.Entities.PasswordRequest", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int");
+
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<int>("Id"));
+
+                    b.Property<int>("EmployeeId")
+                        .HasColumnType("int");
+
+                    b.Property<DateTime?>("HandledAt")
+                        .HasColumnType("datetime2");
+
+                    b.Property<int?>("HandledByAdminId")
+                        .HasColumnType("int");
+
+                    b.Property<string>("Remarks")
+                        .HasMaxLength(250)
+                        .HasColumnType("nvarchar(250)");
+
+                    b.Property<DateTime>("RequestedAt")
+                        .HasColumnType("datetime2");
+
+                    b.Property<string>("Status")
+                        .IsRequired()
+                        .HasMaxLength(10)
+                        .HasColumnType("nvarchar(10)");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("EmployeeId")
+                        .IsUnique()
+                        .HasFilter("[Status] = 'Pending'");
+
+                    b.ToTable("PasswordRequests");
                 });
 
             modelBuilder.Entity("LeaveManagement.Models.Entities.Employee", b =>
@@ -259,6 +297,17 @@ namespace LeaveManagement.Migrations
                     b.Navigation("Employee");
 
                     b.Navigation("Leavetype");
+                });
+
+            modelBuilder.Entity("LeaveManagement.Models.Entities.PasswordRequest", b =>
+                {
+                    b.HasOne("LeaveManagement.Models.Entities.Loginusers", "LoginUser")
+                        .WithMany()
+                        .HasForeignKey("EmployeeId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.Navigation("LoginUser");
                 });
 
             modelBuilder.Entity("LeaveManagement.Models.Entities.Employee", b =>

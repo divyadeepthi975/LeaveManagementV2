@@ -45,17 +45,27 @@
                                IsPassword="True"
                                ReturnType="Done"
                                ReturnCommand="{Binding LoginCommand}" />
-                        <!-- Link only for now; no reset flow yet. -->
+                        <!-- Sends a reset request to the admin for the email entered above. -->
                         <Label Text="Forgot password?"
                                FontSize="13"
                                HorizontalOptions="End"
                                Margin="0,2,0,0"
-                               TextColor="{AppThemeBinding Light=#512BD4, Dark=#B9AEE8}" />
+                               ToolTipProperties.Text="Ask the administrator to set a new password"
+                               TextColor="{AppThemeBinding Light=#512BD4, Dark=#B9AEE8}">
+                            <Label.GestureRecognizers>
+                                <TapGestureRecognizer Tapped="OnForgotPasswordTapped" />
+                            </Label.GestureRecognizers>
+                        </Label>
                     </VerticalStackLayout>
 
                     <Label Text="{Binding ErrorMessage}"
                            IsVisible="{Binding HasError}"
                            TextColor="#C0392B"
+                           FontSize="13" />
+
+                    <Label Text="{Binding InfoMessage}"
+                           IsVisible="{Binding HasInfo}"
+                           TextColor="{AppThemeBinding Light=#5B6B6C, Dark=#9FB3B4}"
                            FontSize="13" />
 
                     <Button Text="Sign in"

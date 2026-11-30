@@ -153,6 +153,18 @@ namespace LeaveManagement.Controllers
                 return StatusCode(403, "Employee Id mismatch and not unauthorized to edit with requested ID.");
             }
 
+            // Manager can update their own details and employees who report to them
+            if (User.IsInRole("Manager") && employeeId != id)
+            {
+                var teamMember =
+                    await _employeeService.GetByIdForManagerAsync(id, employeeId);
+
+                if (teamMember == null)
+                {
+                    return StatusCode(403, "You can edit only your own details and employees in your team.");
+                }
+            }
+
             if (id != employee.EmployeeId)
             {
                 return BadRequest("Employee Id mismatch.");
@@ -175,6 +187,20 @@ namespace LeaveManagement.Controllers
         [HttpDelete("{id}")]
         public async Task<IActionResult> DeleteEmployee(int id)
         {
+            if (!int.TryParse(User.FindFirst(ClaimTypes.NameIdentifier)?.Value, out int managerId))
+            {
+                return Unauthorized("Invalid manager information.");
+            }
+
+            // Manager can remove only employees who report to them
+            var teamMember =
+                await _employeeService.GetByIdForManagerAsync(id, managerId);
+
+            if (teamMember == null)
+            {
+                return StatusCode(403, "You can remove only employees in your team.");
+            }
+
             var result = await _employeeService.DeleteAsync(id);
 
             return Ok(result);

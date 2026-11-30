@@ -6,5 +6,9 @@ namespace LeaveManagement.Services
     {
         Task<LoginResponseDTO> LoginAsync(
             LoginDTO loginDTO);
+
+        Task ChangePasswordAsync(
+            int employeeId,
+            ChangePasswordDTO dto);
     }
 }

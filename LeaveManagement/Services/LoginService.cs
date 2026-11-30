@@ -76,6 +76,46 @@ namespace LeaveManagement.Services
                 role = loginUser.role
             };
         }
+
+        public async Task ChangePasswordAsync(
+            int employeeId,
+            ChangePasswordDTO dto)
+        {
+            var loginUser = await _db.Loginuser
+                .FirstOrDefaultAsync(u => u.employeeid == employeeId)
+                ?? throw new KeyNotFoundException("User not found.");
+
+            var currentCheck =
+                _passwordHasher.VerifyHashedPassword(
+                    loginUser,
+                    loginUser.passwordhash,
+                    dto.CurrentPassword);
+
+            if (currentCheck == PasswordVerificationResult.Failed)
+            {
+                throw new ArgumentException(
+                    "Current password is incorrect.");
+            }
+
+            var sameCheck =
+                _passwordHasher.VerifyHashedPassword(
+                    loginUser,
+                    loginUser.passwordhash,
+                    dto.NewPassword);
+
+            if (sameCheck != PasswordVerificationResult.Failed)
+            {
+                throw new ArgumentException(
+                    "New password must be different from the current password.");
+            }
+
+            loginUser.passwordhash =
+                _passwordHasher.HashPassword(
+                    loginUser,
+                    dto.NewPassword);
+
+            await _db.SaveChangesAsync();
+        }
         private string GenerateToken(Loginusers loginUser)
         {
             var claims = new[]

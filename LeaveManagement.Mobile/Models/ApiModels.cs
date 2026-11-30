@@ -171,3 +171,42 @@ public class ApiResult<T> : ApiResult
     public new static ApiResult<T> Fail(string message) =>
         new() { Success = false, Message = message };
 }
+
+// ---------------- Passwords ----------------
+
+public class ForgotPasswordRequest
+{
+    public string Username { get; set; } = string.Empty;
+}
+
+public class ChangePasswordRequest
+{
+    public string CurrentPassword { get; set; } = string.Empty;
+    public string NewPassword { get; set; } = string.Empty;
+    public string ConfirmPassword { get; set; } = string.Empty;
+}
+
+public class SetPasswordRequest
+{
+    public string NewPassword { get; set; } = string.Empty;
+}
+
+public class RejectPasswordRequest
+{
+    public string? Remarks { get; set; }
+}
+
+/// <summary>A forgot-password request waiting for the admin.</summary>
+public class PasswordRequestDto
+{
+    public int Id { get; set; }
+    public int EmployeeId { get; set; }
+    public string EmployeeCode { get; set; } = string.Empty;
+    public string Name { get; set; } = string.Empty;
+    public string Email { get; set; } = string.Empty;
+    public string Role { get; set; } = string.Empty;
+    public string Status { get; set; } = string.Empty;
+    public DateTime RequestedAt { get; set; }
+    public DateTime? HandledAt { get; set; }
+    public string? Remarks { get; set; }
+}
