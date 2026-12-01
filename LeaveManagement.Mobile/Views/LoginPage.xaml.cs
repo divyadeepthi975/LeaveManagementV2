@@ -18,6 +18,18 @@ public partial class LoginPage : ContentPage
         await _viewModel.TryRestoreSessionAsync();
     }
 
+    /// <summary>Shows or hides the typed password.</summary>
+    private void OnTogglePasswordTapped(object? sender, TappedEventArgs e)
+    {
+        var show = PasswordEntry.IsPassword;
+        PasswordEntry.IsPassword = !show;
+        PasswordSlash.IsVisible = show;
+
+        var tip = show ? "Hide password" : "Show password";
+        ToolTipProperties.SetText(PasswordToggle, tip);
+        SemanticProperties.SetDescription(PasswordToggle, tip);
+    }
+
     private async void OnForgotPasswordTapped(object? sender, TappedEventArgs e)
     {
         if (_viewModel.IsBusy)

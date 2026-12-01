@@ -67,10 +67,11 @@ namespace LeaveManagement.Services
         private IQueryable<Employee> UsersWithRole(string role) =>
             _db.Employees.Where(e => e.loginuser != null && e.loginuser.role == role);
 
-        private IQueryable<Leaverequest> OnLeaveTodayScope()
+        /// <summary>Approved leave covering today (a manager sees only their team).</summary>
+        private IQueryable<Leaverequest> OnLeaveTodayScope(int? managerId = null)
         {
             var today = DateTime.Today;
-            return _db.Leaverequests.Where(l =>
+            return LeaveScope(managerId).Where(l =>
                 l.status == "Approved" && l.fromdate.Date <= today && l.todate.Date >= today);
         }
 
@@ -104,7 +105,8 @@ namespace LeaveManagement.Services
                 PendingRequests = pendingRequests,
                 ApprovedRequests = approvedRequests,
                 RejectedRequests = rejectedRequests,
-                TotalLeavesTaken = totalApprovedDays
+                TotalLeavesTaken = totalApprovedDays,
+                OnLeaveToday = await OnLeaveTodayScope(managerId).Select(l => l.employeeid).Distinct().CountAsync()
             };
 
             if (!managerId.HasValue)
@@ -114,7 +116,6 @@ namespace LeaveManagement.Services
                 // Includes the admin, so the number matches the Users tab filtered to "Active".
                 summary.ActiveUsers = await _db.Employees.CountAsync(e => e.loginuser != null && e.IsActive);
                 summary.InactiveUsers = await NonAdminUsers().CountAsync(e => !e.IsActive);
-                summary.OnLeaveToday = await OnLeaveTodayScope().Select(l => l.employeeid).Distinct().CountAsync();
             }
 
             return summary;
@@ -139,9 +140,8 @@ namespace LeaveManagement.Services
                 Cards.Employees when isAdmin => await UserRows(UsersWithRole("Employee"), showStatus: true),
                 Cards.ActiveUsers when isAdmin => await UserRows(NonAdminUsers().Where(e => e.IsActive), showStatus: false),
                 Cards.InactiveUsers when isAdmin => await UserRows(NonAdminUsers().Where(e => !e.IsActive), showStatus: false),
-                Cards.OnLeaveToday when isAdmin => await LeaveRows(OnLeaveTodayScope()),
-
-                // Both
+                // Both (a manager sees only their team)
+                Cards.OnLeaveToday => await LeaveRows(OnLeaveTodayScope(managerId)),
                 Cards.Pending => await LeaveRows(LeaveScope(managerId).Where(l => l.status == "Pending")),
 
                 // Manager

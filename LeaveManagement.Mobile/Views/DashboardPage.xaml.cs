@@ -75,6 +75,19 @@ public partial class DashboardPage : ContentPage, IRefreshable
             AddUsersCard("Inactive Users", summary.InactiveUsers, "#8A8F98", "status", "Inactive");
             // Admin has no leave page, so this one keeps its own list.
             AddCard("On Leave Today", summary.OnLeaveToday, "#22B8CF", "on-leave-today");
+
+            // Forgot-password requests waiting for the admin. If this call fails the
+            // rest of the dashboard still shows; the card is simply left out.
+            var requests = await _api.GetPendingPasswordRequestsAsync();
+            if (requests.Success && requests.Value is not null)
+            {
+                AddTappableCard("Pending Password Requests", requests.Value.Count, "#F5A524", () =>
+                {
+                    PasswordRequestsPage.RequestedSection = PasswordRequestsPage.Section.Pending;
+                    Helpers.RoleShellFactory.GoToTab("Password Requests");
+                    return Task.CompletedTask;
+                });
+            }
             return;
         }
 
@@ -86,7 +99,8 @@ public partial class DashboardPage : ContentPage, IRefreshable
         AddTabCard(isManager ? "Team Pending Requests" : "Pending Requests", summary.PendingRequests, "#F5A524", "Leave Requests", "status", "Pending");
         AddTabCard(isManager ? "Approved by You" : "Approved Requests", summary.ApprovedRequests, "#22B8CF", "Leave Requests", "status", "Approved");
         AddTabCard(isManager ? "Rejected by You" : "Rejected Requests", summary.RejectedRequests, "#F46A6A", "Leave Requests", "status", "Rejected");
-        AddTabCard(isManager ? "Team Approved Leave Days" : "Total Leaves Taken", summary.TotalLeavesTaken, "#9B7BEA", "Leave Requests", "status", "Approved");
+        // Team members on approved leave today; opens the list of who they are.
+        AddCard(isManager ? "Team On Leave Today" : "On Leave Today", summary.OnLeaveToday, "#9B7BEA", "on-leave-today");
     }
 
     /// <summary>Adds a stat card that opens the list behind it when tapped.</summary>

@@ -40,11 +40,52 @@
 
                     <VerticalStackLayout Spacing="4">
                         <Label Text="Password" FontSize="13" />
-                        <Entry Text="{Binding Password}"
-                               Placeholder="Password"
-                               IsPassword="True"
-                               ReturnType="Done"
-                               ReturnCommand="{Binding LoginCommand}" />
+                        <Grid ColumnDefinitions="*,Auto" ColumnSpacing="6">
+                            <Entry x:Name="PasswordEntry"
+                                   Grid.Column="0"
+                                   Text="{Binding Password}"
+                                   Placeholder="Password"
+                                   IsPassword="True"
+                                   ReturnType="Done"
+                                   ReturnCommand="{Binding LoginCommand}" />
+
+                            <!-- Show / hide password. Open eye = select to show; eye with a line = select to hide. -->
+                            <Grid x:Name="PasswordToggle"
+                                  Grid.Column="1"
+                                  WidthRequest="40"
+                                  HeightRequest="40"
+                                  VerticalOptions="Center"
+                                  BackgroundColor="Transparent"
+                                  ToolTipProperties.Text="Show password"
+                                  SemanticProperties.Description="Show password">
+                                <Grid.GestureRecognizers>
+                                    <TapGestureRecognizer Tapped="OnTogglePasswordTapped" />
+                                </Grid.GestureRecognizers>
+                                <Grid WidthRequest="22"
+                                      HeightRequest="22"
+                                      HorizontalOptions="Center"
+                                      VerticalOptions="Center"
+                                      InputTransparent="True">
+                                    <Path Data="M1,11 C4,4.5 18,4.5 21,11 C18,17.5 4,17.5 1,11 Z"
+                                          Aspect="None"
+                                          Fill="Transparent"
+                                          StrokeThickness="1.6"
+                                          Stroke="{AppThemeBinding Light=#5B6B6C, Dark=#9FB3B4}" />
+                                    <Ellipse WidthRequest="7"
+                                             HeightRequest="7"
+                                             HorizontalOptions="Center"
+                                             VerticalOptions="Center"
+                                             StrokeThickness="1.6"
+                                             Stroke="{AppThemeBinding Light=#5B6B6C, Dark=#9FB3B4}" />
+                                    <Line x:Name="PasswordSlash"
+                                          IsVisible="False"
+                                          X1="3" Y1="20" X2="19" Y2="2"
+                                          StrokeThickness="1.6"
+                                          StrokeLineCap="Round"
+                                          Stroke="{AppThemeBinding Light=#5B6B6C, Dark=#9FB3B4}" />
+                                </Grid>
+                            </Grid>
+                        </Grid>
                         <!-- Sends a reset request to the admin for the email entered above. -->
                         <Label Text="Forgot password?"
                                FontSize="13"

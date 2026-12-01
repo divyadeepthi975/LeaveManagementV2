@@ -1,4 +1,3 @@
-using System.Security.Cryptography;
 using LeaveManagement.Mobile.Models;
 using LeaveManagement.Mobile.Services;
 
@@ -43,28 +42,6 @@ public class SetPasswordPage : ContentPage
         };
         _password.Completed += async (_, _) => await SaveAsync();
 
-        var generate = new Button
-        {
-            Text = "Generate",
-            FontSize = 12,
-            HeightRequest = 42,
-            Padding = new Thickness(16, 0),
-            BackgroundColor = Colors.Transparent,
-            TextColor = Color.FromArgb("#B9AEE8"),
-            BorderColor = Color.FromArgb("#7C6BC4"),
-            BorderWidth = 1
-        };
-        ToolTipProperties.SetText(generate, "Create a random password");
-        generate.Clicked += (_, _) => _password.Text = GeneratePassword();
-
-        var passwordRow = new Grid
-        {
-            ColumnSpacing = 10,
-            ColumnDefinitions = { new ColumnDefinition(GridLength.Star), new ColumnDefinition(GridLength.Auto) }
-        };
-        passwordRow.Add(_password, 0);
-        passwordRow.Add(generate, 1);
-
         _status = new Label { TextColor = Colors.IndianRed, FontSize = 14, IsVisible = false, Margin = new Thickness(0, 8, 0, 0) };
 
         _save = new Button
@@ -102,7 +79,7 @@ public class SetPasswordPage : ContentPage
             Margin = new Thickness(0, 0, 0, 10)
         });
         form.Add(new Label { Text = "New password", FontSize = 14, FontFamily = "OpenSansSemibold", Margin = new Thickness(0, 12, 0, 2) });
-        form.Add(passwordRow);
+        form.Add(_password);
         form.Add(new Label
         {
             Text = "They can change it themselves from Profile after signing in.",
@@ -126,31 +103,6 @@ public class SetPasswordPage : ContentPage
         };
 
         Content = new ScrollView { Content = form };
-    }
-
-    /// <summary>10 characters, letters and digits, without look-alikes (0/O, 1/l/I).</summary>
-    private static string GeneratePassword()
-    {
-        const string letters = "ABCDEFGHJKLMNPQRSTUVWXYZabcdefghjkmnpqrstuvwxyz";
-        const string digits = "23456789";
-        const string all = letters + digits;
-
-        var chars = new char[10];
-        chars[0] = letters[RandomNumberGenerator.GetInt32(letters.Length)];
-        chars[1] = digits[RandomNumberGenerator.GetInt32(digits.Length)];
-        for (var i = 2; i < chars.Length; i++)
-        {
-            chars[i] = all[RandomNumberGenerator.GetInt32(all.Length)];
-        }
-
-        // Shuffle so the letter and digit are not always first.
-        for (var i = chars.Length - 1; i > 0; i--)
-        {
-            var j = RandomNumberGenerator.GetInt32(i + 1);
-            (chars[i], chars[j]) = (chars[j], chars[i]);
-        }
-
-        return new string(chars);
     }
 
     private void ShowError(string message)

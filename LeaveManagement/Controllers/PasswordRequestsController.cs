@@ -34,12 +34,16 @@ namespace LeaveManagement.Controllers
             });
         }
 
-        // Admin: list requests. Default is Pending; pass ?status= for all.
+        // Admin: list requests. Default is Pending; ?status=All returns the full history.
         [Authorize(Roles = "Admin")]
         [HttpGet]
         public async Task<IActionResult> GetAll([FromQuery] string? status = "Pending")
         {
-            return Ok(await _service.GetRequestsAsync(status));
+            var filter = string.Equals(status, "All", StringComparison.OrdinalIgnoreCase)
+                ? null
+                : status;
+
+            return Ok(await _service.GetRequestsAsync(filter));
         }
 
         // Admin: set a new password for the user and close the request

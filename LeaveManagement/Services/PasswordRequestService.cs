@@ -84,6 +84,10 @@ namespace LeaveManagement.Services
                     Status = p.Status,
                     RequestedAt = p.RequestedAt,
                     HandledAt = p.HandledAt,
+                    HandledByName = _db.Employees
+                        .Where(e => e.EmployeeId == p.HandledByAdminId)
+                        .Select(e => e.Name)
+                        .FirstOrDefault(),
                     Remarks = p.Remarks
                 })
                 .ToListAsync();

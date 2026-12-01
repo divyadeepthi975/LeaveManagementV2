@@ -204,9 +204,13 @@ public class ApiService
     public Task<ApiResult> ChangePasswordAsync(ChangePasswordRequest request) =>
         SendNoContentAsync(HttpMethod.Post, "api/login/change-password", request);
 
-    /// <summary>Admin: forgot-password requests that are still waiting.</summary>
+    /// <summary>Admin: forgot-password requests still waiting (used for the Home count).</summary>
     public Task<ApiResult<List<PasswordRequestDto>>> GetPendingPasswordRequestsAsync() =>
         SendAsync<List<PasswordRequestDto>>(HttpMethod.Get, "api/passwordrequests?status=Pending");
+
+    /// <summary>Admin: every forgot-password request, pending and handled.</summary>
+    public Task<ApiResult<List<PasswordRequestDto>>> GetAllPasswordRequestsAsync() =>
+        SendAsync<List<PasswordRequestDto>>(HttpMethod.Get, "api/passwordrequests?status=All");
 
     /// <summary>Admin: sets the new password for the user and closes the request.</summary>
     public Task<ApiResult> SetPasswordForRequestAsync(int requestId, string newPassword) =>

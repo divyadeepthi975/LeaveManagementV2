@@ -208,5 +208,6 @@ public class PasswordRequestDto
     public string Status { get; set; } = string.Empty;
     public DateTime RequestedAt { get; set; }
     public DateTime? HandledAt { get; set; }
+    public string? HandledByName { get; set; }
     public string? Remarks { get; set; }
 }

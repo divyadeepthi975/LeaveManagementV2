@@ -237,21 +237,21 @@ public class EmployeeHomePage : ContentPage, IRefreshable
         }
 
         // Older requests live on the My Leaves tab.
-        if (leaves.Count > recent.Count)
-        {
-            var viewAll = new Button
-            {
-                Text = $"View all {leaves.Count} requests  ›",
-                FontSize = 14,
-                BackgroundColor = Colors.Transparent,
-                TextColor = Color.FromArgb("#B9AEE8"),
-                BorderWidth = 0,
-                HorizontalOptions = LayoutOptions.Start,
-                Padding = new Thickness(4, 0)
-            };
-            viewAll.Clicked += (_, _) => GoToTab("My Leaves");
-            section.Add(viewAll);
-        }
+        // if (leaves.Count > recent.Count)
+        // {
+        //     var viewAll = new Button
+        //     {
+        //         Text = $"View all {leaves.Count} requests  ›",
+        //         FontSize = 14,
+        //         BackgroundColor = Colors.Transparent,
+        //         TextColor = Color.FromArgb("#B9AEE8"),
+        //         BorderWidth = 0,
+        //         HorizontalOptions = LayoutOptions.Start,
+        //         Padding = new Thickness(4, 0)
+        //     };
+        //     viewAll.Clicked += (_, _) => GoToTab("My Leaves");
+        //     section.Add(viewAll);
+        // }
 
         return section;
     }
